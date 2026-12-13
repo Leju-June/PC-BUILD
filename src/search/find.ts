@@ -4,7 +4,7 @@
 import { Piece } from '../core/pieces.js';
 import { Field } from '../core/field.js';
 import { loopPosition } from '../core/bag.js';
-import { SetupEntry } from './library.js';
+import { SetupEntry } from './entries.js';
 import { solvePC, solveSetup, renderSolution, Solution } from './solver.js';
 
 export interface SetupMatch {
