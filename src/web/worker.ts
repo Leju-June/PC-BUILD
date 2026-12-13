@@ -4,15 +4,41 @@ import { buildLibrary } from '../search/entries.js';
 import { findSetups, findDirectPC } from '../search/find.js';
 import { fieldToFumen } from '../core/fumen.js';
 import type { Solution } from '../search/solver.js';
-import type { SearchRequest, SearchResponse, StepView } from './types.js';
+import { Field } from '../core/field.js';
+import { solvePC, renderSolution } from '../search/solver.js';
+import type { SearchRequest, SearchResponse, StepView, CheckRequest, CheckResponse } from './types.js';
 
 const lib = buildLibrary(PATTERN_SOURCES);
 const steps = (s: Solution): StepView[] => s.steps.map((st) => ({ piece: st.placement.piece, hold: st.usedHold }));
 
-self.onmessage = (ev: MessageEvent<SearchRequest>) => {
+function check(q: CheckRequest): CheckResponse {
+  const t0 = performance.now();
+  const res: CheckResponse = { kind: 'check', id: q.id, possible: false, steps: null, solvedLines: null, nextIndex: 0, holdAfter: null, ms: 0 };
+  try {
+    const field = q.lines.length ? Field.parse(q.lines) : Field.empty(0);
+    const sol = solvePC(field, q.queue, q.hold, q.pcLines)[0];
+    if (sol) {
+      res.possible = true;
+      res.steps = steps(sol);
+      res.solvedLines = renderSolution(field, sol).toLines(q.pcLines);
+      res.nextIndex = sol.nextIndex;
+      res.holdAfter = sol.hold;
+    }
+  } catch (e) {
+    res.error = String((e as Error).message ?? e);
+  }
+  res.ms = Math.round(performance.now() - t0);
+  return res;
+}
+
+self.onmessage = (ev: MessageEvent<SearchRequest | CheckRequest>) => {
+  if (ev.data.kind === 'check') {
+    (self as unknown as Worker).postMessage(check(ev.data));
+    return;
+  }
   const q = ev.data;
   const t0 = performance.now();
-  const res: SearchResponse = { id: q.id, matches: [], direct: null, shortage: null, ms: 0 };
+  const res: SearchResponse = { kind: 'search', id: q.id, matches: [], direct: null, shortage: null, ms: 0 };
   try {
     const query = { pcNumber: q.pcNumber, queue: q.queue, hold: q.hold };
     res.matches = findSetups(lib, query).map((m) => ({

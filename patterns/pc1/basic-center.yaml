@@ -1,0 +1,24 @@
+id: basic-center
+name: 기초 셋업 (가운데 우물)
+pc_number: 1
+description: >
+  첫 가방 7개를 모두 놓는다. 왼쪽에 T·S·Z, 오른쪽에 I를 세로로 세우고 L·O·J를 쌓아
+  가운데 3~6열에 12칸을 남긴다. 빈 모양이 PCO(I 세로)와 같아서 성공률도 같다.
+build: |
+  XX____XXXX
+  XXX___XXXX
+  XXXX__XXXX
+  XXX___XXXX
+example: |
+  ZZ____ILLL
+  TZZ___ILOO
+  TTSS__IJOO
+  TSS___IJJJ
+solve:
+  pattern: "*p4"   # 두 번째 가방 앞 4개, 그중 3개를 쓴다
+  lines: 4
+success_rate: { success: 514, total: 840 }   # 61.19%, 이 저장소 솔버로 계산
+next_pc: [2]
+sources:
+  - 사용자가 보내 준 연습 화면 사진
+tags: [opener, practice]

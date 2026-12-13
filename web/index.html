@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PC 연습 검색</title>
-<meta name="claude:search" content="테트리스 퍼펙트 클리어(PC) 연습 도구. 몇 번째 PC인지, 홀드 피스, 받은 블록 순서를 넣으면 쓸 수 있는 셋업과 마무리 순서를 판 그림으로 보여 준다. 저장된 셋업에 없으면 내장 솔버가 직접 PC를 찾는다. 어두운 게임 화면 같은 판과 색 블록으로 그려진다.">
+<title>PC 연습</title>
+<meta name="claude:search" content="테트리스 퍼펙트 클리어(PC) 연습 도구. 기초 셋업이 쌓인 판에서 키보드나 버튼으로 피스를 직접 놓아 1st PC를 끝내고 2nd PC까지 이어서 연습하며, 놓을 때마다 PC 가능 여부와 정답을 보여 준다. 순서 검색 탭에서는 받은 블록 순서로 셋업과 마무리 순서를 찾는다. 어두운 게임 화면 같은 판과 색 블록으로 그려진다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Noto+Sans+KR:wght@400;600;700&display=swap">
 <style>
@@ -74,12 +74,95 @@ figcaption{font-size:13px;color:var(--mute)}
 .fumen{color:var(--acc);font-size:14px;align-self:flex-start}
 .empty h3{font-size:17px}
 footer{padding:0 max(4vw,16px) 32px;color:var(--mute);font-size:13px}
+header.top{justify-content:space-between}
+.ttl{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px}
+nav.tabs{display:flex;gap:6px}
+nav.tabs a{color:var(--ink);text-decoration:none;padding:10px 16px;border-radius:999px;border:1px solid var(--line);font-weight:600;min-height:44px;display:inline-flex;align-items:center}
+nav.tabs a[aria-current=page]{background:var(--acc);color:#221d00;border-color:var(--acc)}
+body[data-view=practice] #vsearch,body[data-view=search] #vpractice{display:none}
+#vpractice{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:28px;padding:16px max(4vw,16px) 40px;max-width:1280px;align-items:start}
+@media(max-width:900px){#vpractice{grid-template-columns:minmax(0,1fr)}}
+.stages{display:flex;flex-wrap:wrap;gap:6px}
+.stages button{padding:0 14px;font-weight:600}
+.stages button.on{border-color:var(--acc);background:#2a2614}
+#pdesc{color:var(--mute);margin:10px 0 14px;max-width:560px;font-size:15px}
+.play{display:grid;grid-template-columns:60px auto 60px;gap:10px;align-items:start;justify-content:start}
+.side h2{margin:0 0 6px;font-size:13px}
+.slot,.nexts{background:#06080c;border:1px solid var(--line);border-radius:8px;padding:8px 4px;display:flex;flex-direction:column;align-items:center;gap:12px;min-height:52px}
+.slot.used{opacity:.4}
+.mini{--s:11px;display:grid;gap:2px}
+.mini .m{width:var(--s);height:var(--s)}
+.mN{background:transparent}
+.center{position:relative}
+.pboard{--p:clamp(18px,4.8vw,34px);display:grid;grid-template-columns:repeat(10,var(--p));grid-auto-rows:var(--p);gap:2px;padding:6px;background:#06080c;border-radius:8px;border:1px solid var(--line)}
+.mE.above{background:#07090d;box-shadow:none}
+.m.edge{outline:1px solid #39404f}
+.ghost{background:transparent}
+.ghost.gI{box-shadow:inset 0 0 0 2px var(--I)}.ghost.gJ{box-shadow:inset 0 0 0 2px var(--J)}.ghost.gL{box-shadow:inset 0 0 0 2px var(--L)}
+.ghost.gO{box-shadow:inset 0 0 0 2px var(--O)}.ghost.gS{box-shadow:inset 0 0 0 2px var(--S)}.ghost.gT{box-shadow:inset 0 0 0 2px var(--T)}.ghost.gZ{box-shadow:inset 0 0 0 2px var(--Z)}
+#ptoast{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);background:var(--acc);color:#221d00;font-weight:700;padding:10px 16px;border-radius:10px;opacity:0;pointer-events:none;text-align:center;width:max-content;max-width:90%}
+#ptoast.show{opacity:1}#ptoast.bad{background:var(--Z);color:#fff}
+@media(prefers-reduced-motion:no-preference){#ptoast{transition:opacity .2s}}
+#pinfo{margin:12px 0;font-size:15px}
+.pad{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;max-width:460px}
+.pad button{font-weight:700;font-size:16px}
+.pad .drop{grid-column:span 2;background:var(--acc);color:#221d00;border-color:var(--acc)}
+.verdict{font-weight:700;font-size:18px;margin:0 0 6px;min-height:1.5em}
+.verdict.yes{color:var(--S)}.verdict.no{color:var(--Z)}
+label.chk{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:14px;min-height:44px}
+label.chk input{width:20px;height:20px;accent-color:var(--acc)}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 14px}
+.row button{padding:0 16px;font-weight:600}
+#pshow{background:var(--acc);color:#221d00;border-color:var(--acc)}
+#panswer{display:flex;flex-direction:column;gap:10px;margin-bottom:16px}
+.board.sm{--c:clamp(16px,2.6vw,24px)}
+#panswer .board{align-self:flex-start}
+@media(max-width:480px){.play{grid-template-columns:50px auto 50px;gap:6px}.mini{--s:8px}}
+.keys{width:100%;border-collapse:collapse;font-size:14px;max-width:420px}
+.keys td{padding:6px 0;border-bottom:1px solid var(--line)}
+.keys td:first-child{color:var(--mute);width:45%}
+kbd{font:600 13px "Chakra Petch",monospace;background:#232a36;border:1px solid var(--line);border-radius:4px;padding:1px 6px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
-<header class="top"><h1>PC 연습 검색</h1><p>받은 순서를 넣으면 퍼펙트 클리어 셋업과 마무리 순서를 찾아 줘요.</p></header>
-<main>
+<header class="top"><div class="ttl"><h1>PC 연습</h1><p>퍼펙트 클리어를 직접 놓아 보고, 받은 순서로 셋업을 찾아요.</p></div>
+<nav class="tabs" aria-label="화면"><a href="#practice">연습</a><a href="#search">순서 검색</a></nav></header>
+<main id="vpractice">
+  <section aria-label="연습 판">
+    <div id="pstages" class="stages"></div>
+    <p id="pdesc"></p>
+    <div class="play">
+      <div class="side"><h2>홀드</h2><div id="phold" class="slot"></div></div>
+      <div class="center"><div id="pboard" class="pboard" role="img" aria-label="연습 판"></div><div id="ptoast" role="status"></div></div>
+      <div class="side"><h2>다음</h2><div id="pnext" class="nexts"></div></div>
+    </div>
+    <p id="pinfo"></p>
+    <div id="ppad" class="pad">
+      <button type="button" data-a="sl" aria-label="왼쪽 끝까지">⇤</button><button type="button" data-a="left" aria-label="왼쪽">←</button>
+      <button type="button" data-a="soft" aria-label="한 칸 내리기">↓</button><button type="button" data-a="right" aria-label="오른쪽">→</button>
+      <button type="button" data-a="sr" aria-label="오른쪽 끝까지">⇥</button>
+      <button type="button" data-a="ccw" aria-label="반시계 회전">⟲</button><button type="button" data-a="cw" aria-label="시계 회전">⟳</button>
+      <button type="button" data-a="hold">홀드</button><button type="button" data-a="drop" class="drop">드롭</button>
+    </div>
+  </section>
+  <section aria-label="확인">
+    <p id="pverdict" class="verdict" aria-live="polite"></p>
+    <label class="chk"><input type="checkbox" id="phint"> 놓을 때마다 PC 가능 여부 표시</label>
+    <div class="row"><button type="button" id="pshow">정답 보기</button><button type="button" id="pundo">되돌리기</button><button type="button" id="pretry">다시</button><button type="button" id="pnew">새 문제</button></div>
+    <div id="panswer"></div>
+    <table class="keys"><tbody>
+      <tr><td>이동</td><td><kbd>←</kbd> <kbd>→</kbd></td></tr>
+      <tr><td>한 칸 / 끝까지 내리기</td><td><kbd>↓</kbd> / <kbd>Shift</kbd>+<kbd>↓</kbd></td></tr>
+      <tr><td>시계 회전</td><td><kbd>↑</kbd> <kbd>X</kbd></td></tr>
+      <tr><td>반시계 회전</td><td><kbd>Z</kbd> <kbd>Ctrl</kbd></td></tr>
+      <tr><td>홀드</td><td><kbd>C</kbd> <kbd>Shift</kbd></td></tr>
+      <tr><td>하드드롭</td><td><kbd>Space</kbd></td></tr>
+      <tr><td>되돌리기 / 다시</td><td><kbd>Backspace</kbd> / <kbd>R</kbd></td></tr>
+    </tbody></table>
+  </section>
+</main>
+<main id="vsearch">
   <section class="ctl" aria-label="입력">
     <div><h2>몇 번째 PC</h2><div id="pcs"></div><p id="baginfo"></p></div>
     <div><h2>홀드</h2><div id="holds"></div></div>
@@ -95,7 +178,7 @@ footer{padding:0 max(4vw,16px) 32px;color:var(--mute);font-size:13px}
     <div id="results"></div>
   </section>
 </main>
-<footer>처음 보이는 순서는 예시예요. 저장된 셋업은 지금 1st PC(PCO)만 있고, 그 밖의 경우는 내장 솔버가 직접 찾아요. 180도 회전은 다루지 않아요.</footer>
+<footer>피스는 7-bag 규칙으로 무작위로 나와요. 중력 없이 드롭할 때만 고정되고, 180도 회전은 없어요. PC 가능 여부와 정답은 실제로 나올 피스를 기준으로 내장 솔버가 계산해요.</footer>
 <script>/*APP*/</script>
 </body>
 </html>

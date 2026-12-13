@@ -1,0 +1,333 @@
+/**
+ * 연습 모드: 사진 셋업(기초)에서 1st PC를 직접 놓아 보고, 이어서 2nd PC까지 연습한다.
+ */
+import { Piece, SHAPES } from '../core/pieces.js';
+import { Field } from '../core/field.js';
+import { Game, makeBags, PC_LINES } from './game.js';
+import { makeWorker } from './workers.js';
+import type { CheckRequest, CheckResponse, StepView } from './types.js';
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th'];
+const ord = (n: number) => ORD[n - 1] ?? `${n}th`;
+const VISIBLE = 8;
+
+/** 사진 속 기초 셋업 (첫 가방 7개) */
+export const BASIC_FIELD = Field.parse(['ZZ____ILLL', 'TZZ___ILOO', 'TTSS__IJOO', 'TSS___IJJJ']);
+
+type Stage = 'basic1' | 'basic2' | 'empty';
+const STAGES: { id: Stage; label: string; desc: string }[] = [
+  { id: 'basic1', label: '1st PC 기초', desc: '사진 셋업이 쌓인 상태에서 다음 가방으로 1st PC를 마무리해요. 성공하면 2nd PC로 이어져요.' },
+  { id: 'basic2', label: '2nd PC 바로', desc: '기초 셋업의 1st PC를 끝낸 상태(남은 피스와 홀드 그대로)에서 2nd PC를 시작해요.' },
+  { id: 'empty', label: '빈 판부터', desc: '첫 가방부터 직접 셋업을 쌓아 1st PC를 해요.' },
+];
+
+interface Snap {
+  field: Field;
+  next: number;
+  hold: Piece | null;
+  holdUsed: boolean;
+  cur: Game['cur'];
+  placed: number;
+  pcNumber: number;
+  placedThisPC: number;
+  clearedThisPC: number;
+  dead: boolean;
+}
+
+const KEY = 'pc-library:practice';
+let prefs = { stage: 'basic1' as Stage, hint: true };
+try {
+  Object.assign(prefs, JSON.parse(localStorage.getItem(KEY) ?? '{}'));
+} catch {}
+const savePrefs = () => {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(prefs));
+  } catch {}
+};
+
+let seed = (Math.random() * 2 ** 31) | 0;
+let game: Game | null = null;
+let undo: Snap[] = [];
+let pcs = 0;
+let lastCheck: CheckResponse | null = null;
+let checkId = 0;
+let checker: Worker | null = null;
+let busy = false;
+let showAnswer = false;
+let intro = '';
+
+function snap(g: Game): Snap {
+  return {
+    field: g.field.clone(),
+    next: g.next,
+    hold: g.hold,
+    holdUsed: g.holdUsed,
+    cur: g.cur && { ...g.cur },
+    placed: g.placed,
+    pcNumber: g.pcNumber,
+    placedThisPC: g.placedThisPC,
+    clearedThisPC: g.clearedThisPC,
+    dead: g.dead,
+  };
+}
+function restore(g: Game, s: Snap) {
+  Object.assign(g, { ...s, field: s.field.clone(), cur: s.cur && { ...s.cur } });
+}
+
+function check(field: Field, queue: Piece[], hold: Piece | null, pcLines: number): Promise<CheckResponse> {
+  if (busy && checker) {
+    checker.terminate();
+    checker = null;
+  }
+  checker ??= makeWorker();
+  const id = ++checkId;
+  busy = true;
+  const w = checker;
+  return new Promise((resolve) => {
+    w.onmessage = (ev: MessageEvent<CheckResponse>) => {
+      if (ev.data.id !== id) return;
+      busy = false;
+      resolve(ev.data);
+    };
+    const req: CheckRequest = { kind: 'check', id, lines: field.toLines(field.height), queue, hold, pcLines };
+    w.postMessage(req);
+  });
+}
+
+async function runCheck() {
+  if (!game) return;
+  lastCheck = null;
+  renderVerdict();
+  if (game.dead) return;
+  const need = game.piecesNeeded();
+  const id = checkId + 1;
+  const res = await check(game.field, game.upcoming(need), game.hold, game.linesLeft());
+  if (res.id !== id || res.id !== checkId) return;
+  lastCheck = res;
+  renderVerdict();
+}
+
+async function start(stage: Stage, newSeed = false) {
+  if (newSeed) seed = (Math.random() * 2 ** 31) | 0;
+  prefs.stage = stage;
+  savePrefs();
+  undo = [];
+  showAnswer = false;
+  intro = '';
+  game = null;
+  renderAll();
+  if (stage === 'basic1') {
+    game = new Game(BASIC_FIELD, makeBags(seed, 14), null, 1);
+  } else if (stage === 'empty') {
+    game = new Game(Field.empty(0), makeBags(seed, 14), null, 1);
+  } else {
+    // 기초 셋업에서 1st PC가 되는 가방이 나올 때까지 뽑는다
+    $('pverdict').textContent = '1st PC를 끝낸 상태를 만드는 중…';
+    for (let tries = 0; tries < 30; tries++) {
+      const queue = makeBags(seed, 14);
+      const res = await check(BASIC_FIELD, queue.slice(0, 4), null, PC_LINES);
+      if (res.possible && res.steps) {
+        game = new Game(Field.empty(0), queue.slice(res.nextIndex), res.holdAfter, 2);
+        intro = `1st PC는 ${res.steps.map((s) => (s.hold ? '홀드 ' : '') + s.piece).join(' → ')} 로 끝냈다고 보고 시작해요.`;
+        break;
+      }
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    }
+  }
+  renderAll();
+  runCheck();
+}
+
+function act(fn: (g: Game) => unknown, lockAction = false) {
+  if (!game || game.dead) return;
+  if (lockAction) undo.push(snap(game));
+  const r = fn(game) as ReturnType<Game['hardDrop']> | boolean;
+  if (lockAction && r && typeof r === 'object') {
+    showAnswer = false;
+    if (r.pc) {
+      pcs++;
+      toast(`${ord(game.pcNumber - 1)} PC 성공! 이어서 ${ord(game.pcNumber)} PC`);
+    } else if (r.over) {
+      toast(`${PC_LINES}줄을 넘었어요. 되돌리기나 다시를 눌러 보세요`, true);
+    }
+    runCheck();
+  }
+  renderAll();
+}
+
+let toastTimer = 0;
+function toast(msg: string, bad = false) {
+  const t = $('ptoast');
+  t.textContent = msg;
+  t.className = bad ? 'show bad' : 'show';
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => (t.className = ''), 2600);
+}
+
+function mini(p: Piece | null) {
+  if (!p) return '<div class="mini"></div>';
+  const cells = SHAPES[p][0];
+  const xs = cells.map((c) => c[0]);
+  const ys = cells.map((c) => c[1]);
+  const minX = Math.min(...xs);
+  const maxY = Math.max(...ys);
+  const w = Math.max(...xs) - minX + 1;
+  const h = maxY - Math.min(...ys) + 1;
+  const grid: string[] = [];
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const on = cells.some((c) => c[0] - minX === x && maxY - c[1] === y);
+      grid.push(`<i class="m ${on ? 'm' + p : 'mN'}"></i>`);
+    }
+  return `<div class="mini" style="grid-template-columns:repeat(${w},var(--s))">${grid.join('')}</div>`;
+}
+
+function renderBoard() {
+  const b = $('pboard');
+  if (!game) {
+    b.innerHTML = '';
+    return;
+  }
+  const cur = game.cur ? game.cells(game.cur) : [];
+  const g = game.ghost();
+  const ghost = g ? game.cells(g) : [];
+  const lim = game.linesLeft();
+  const out: string[] = [];
+  for (let y = VISIBLE - 1; y >= 0; y--)
+    for (let x = 0; x < 10; x++) {
+      const f = game.field.get(x, y);
+      let cls = f === '_' ? 'mE' : 'm' + f;
+      if (cur.some((c) => c[0] === x && c[1] === y)) cls = 'm' + game.cur!.piece + ' live';
+      else if (f === '_' && ghost.some((c) => c[0] === x && c[1] === y)) cls = 'mE ghost g' + game.cur!.piece;
+      if (y >= lim) cls += ' above';
+      if (y === lim - 1) cls += ' edge';
+      out.push(`<i class="m ${cls}"></i>`);
+    }
+  b.innerHTML = out.join('');
+}
+
+function chips(steps: StepView[]) {
+  return steps
+    .map((s) => `<span class="chip c${s.piece}">${s.hold ? '<small>홀드</small>' : ''}${s.piece}</span>`)
+    .join('<span class="ar">›</span>');
+}
+
+function renderVerdict() {
+  const v = $('pverdict');
+  const a = $('panswer');
+  if (!game) return;
+  if (game.dead) {
+    v.textContent = `${PC_LINES}줄을 넘어서 이번 PC는 실패예요.`;
+    v.className = 'verdict no';
+  } else if (!lastCheck) {
+    v.textContent = prefs.hint ? '확인 중…' : '';
+    v.className = 'verdict';
+  } else if (!prefs.hint) {
+    v.textContent = '';
+    v.className = 'verdict';
+  } else if (lastCheck.possible) {
+    v.textContent = '지금 상태에서 PC 가능해요';
+    v.className = 'verdict yes';
+  } else {
+    v.textContent = '이대로는 PC가 안 돼요 (실제로 나올 피스 기준)';
+    v.className = 'verdict no';
+  }
+  if (showAnswer && lastCheck) {
+    a.innerHTML = lastCheck.possible
+      ? `<div class="board sm">${lastCheck
+          .solvedLines!.map((r) => [...r].map((c) => `<i class="m m${c === '_' ? 'E' : c}"></i>`).join(''))
+          .join('')}</div><p class="seq"><b>순서</b> ${chips(lastCheck.steps!)}</p>`
+      : '<p class="sub">지금 상태와 나올 피스로는 PC 방법이 없어요. 되돌리기로 한 수 전으로 가 보세요.</p>';
+  } else if (showAnswer) a.innerHTML = '<p class="sub">계산 중…</p>';
+  else a.innerHTML = '';
+}
+
+function renderAll() {
+  $('pstages').innerHTML = STAGES.map(
+    (s) => `<button type="button" data-stage="${s.id}" class="${prefs.stage === s.id ? 'on' : ''}" aria-pressed="${prefs.stage === s.id}">${s.label}</button>`,
+  ).join('');
+  const st = STAGES.find((s) => s.id === prefs.stage)!;
+  $('pdesc').textContent = intro || st.desc;
+  $<HTMLInputElement>('phint').checked = prefs.hint;
+  if (game) {
+    $('phold').innerHTML = mini(game.hold);
+    $('phold').classList.toggle('used', game.holdUsed);
+    $('pnext').innerHTML = game.queue.slice(game.next, game.next + 5).map(mini).join('');
+    $('pinfo').innerHTML = `<b>${ord(game.pcNumber)} PC</b> · PC까지 피스 ${Math.max(0, game.piecesNeeded())}개 · 성공 ${pcs}번`;
+  }
+  renderBoard();
+  renderVerdict();
+}
+
+function onKey(e: KeyboardEvent) {
+  if (location.hash === '#search') return;
+  const t = e.target as HTMLElement;
+  if (t.tagName === 'INPUT' && (t as HTMLInputElement).type === 'text') return;
+  const map: Record<string, () => void> = {
+    ArrowLeft: () => act((g) => g.left()),
+    ArrowRight: () => act((g) => g.right()),
+    ArrowDown: () =>
+      act((g) => {
+        if (e.shiftKey) while (g.softDrop());
+        else g.softDrop();
+      }),
+    ArrowUp: () => act((g) => g.rotate(1)),
+    KeyX: () => act((g) => g.rotate(1)),
+    KeyZ: () => act((g) => g.rotate(3)),
+    ControlLeft: () => act((g) => g.rotate(3)),
+    KeyC: () => act((g) => g.doHold()),
+    ShiftLeft: () => act((g) => g.doHold()),
+    Space: () => act((g) => g.hardDrop(), true),
+    KeyR: () => start(prefs.stage),
+    Backspace: () => doUndo(),
+  };
+  const f = map[e.code];
+  if (!f) return;
+  e.preventDefault();
+  f();
+}
+
+function doUndo() {
+  const s = undo.pop();
+  if (!s || !game) return;
+  restore(game, s);
+  showAnswer = false;
+  renderAll();
+  runCheck();
+}
+
+export function initPractice() {
+  document.addEventListener('keydown', onKey);
+  $('pstages').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-stage]');
+    if (b) start(b.dataset.stage as Stage, true);
+  });
+  $('ppad').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-a]');
+    if (!b) return;
+    const a = b.dataset.a!;
+    if (a === 'drop') act((g) => g.hardDrop(), true);
+    else if (a === 'left') act((g) => g.left());
+    else if (a === 'right') act((g) => g.right());
+    else if (a === 'sl') act((g) => g.slide(-1));
+    else if (a === 'sr') act((g) => g.slide(1));
+    else if (a === 'soft') act((g) => g.softDrop());
+    else if (a === 'cw') act((g) => g.rotate(1));
+    else if (a === 'ccw') act((g) => g.rotate(3));
+    else if (a === 'hold') act((g) => g.doHold());
+  });
+  $('pretry').addEventListener('click', () => start(prefs.stage));
+  $('pnew').addEventListener('click', () => start(prefs.stage, true));
+  $('pundo').addEventListener('click', doUndo);
+  $('pshow').addEventListener('click', () => {
+    showAnswer = !showAnswer;
+    renderVerdict();
+  });
+  $('phint').addEventListener('change', (e) => {
+    prefs.hint = (e.target as HTMLInputElement).checked;
+    savePrefs();
+    renderVerdict();
+  });
+  start(prefs.stage);
+}
