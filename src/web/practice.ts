@@ -1,11 +1,11 @@
 /**
  * 연습 모드: 사진 셋업(기초)에서 1st PC를 직접 놓아 보고, 이어서 2nd PC까지 연습한다.
  */
-import { Piece, SHAPES } from '../core/pieces.js';
+import { Piece, SHAPES, isPiece } from '../core/pieces.js';
 import { Field } from '../core/field.js';
 import { Game, makeBags, PC_LINES } from './game.js';
 import { makeWorker } from './workers.js';
-import type { CheckRequest, CheckResponse, StepView } from './types.js';
+import type { CheckRequest, CheckResponse, StepView, ExamplesRequest, ExamplesResponse, Example } from './types.js';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th'];
@@ -36,7 +36,7 @@ interface Snap {
 }
 
 const KEY = 'pc-library:practice';
-let prefs = { stage: 'basic1' as Stage, hint: true };
+let prefs = { stage: 'basic1' as Stage, hint: true, prefix: '' };
 try {
   Object.assign(prefs, JSON.parse(localStorage.getItem(KEY) ?? '{}'));
 } catch {}
@@ -56,6 +56,77 @@ let checker: Worker | null = null;
 let busy = false;
 let showAnswer = false;
 let intro = '';
+let exWorker: Worker | null = null;
+let exId = 0;
+
+const prefixPieces = () => [...prefs.prefix].filter(isPiece) as Piece[];
+
+function boardHtml(lines: string[], cls = 'board sm') {
+  return `<div class="${cls}">${lines.map((r) => [...r].map((c) => `<i class="m m${c === '_' ? 'E' : c}"></i>`).join('')).join('')}</div>`;
+}
+
+function exampleHtml(e: Example) {
+  return `<figure class="ex">${boardHtml(e.lines)}<figcaption class="seq">${chips(e.steps)}</figcaption></figure>`;
+}
+
+function renderExamples(res: ExamplesResponse | null) {
+  const box = $('pex');
+  const pre = prefs.prefix;
+  if (prefs.stage !== 'basic1' || !pre) {
+    box.innerHTML = '';
+    return;
+  }
+  if (!res) {
+    box.innerHTML = `<h2>${pre}로 시작할 때 예제</h2><p class="sub">찾는 중…</p>`;
+    return;
+  }
+  if (res.error) {
+    box.innerHTML = `<p class="sub">오류: ${res.error.replace(/[<>&]/g, '')}</p>`;
+    return;
+  }
+  let html = `<h2>${pre}로 시작할 때 예제</h2>`;
+  if (res.exact.length) {
+    html += `<p class="sub">이 순서 그대로 PC가 되는 방법 ${res.exact.length}가지예요 (판 모양이 다른 것만, 홀드를 적게 쓰는 순).</p><div class="exs">${res.exact.map(exampleHtml).join('')}</div>`;
+  } else if (res.rescue.length) {
+    html += `<p class="sub">${pre}만으로는 PC가 안 돼요. 다음 피스가 아래처럼 오면 홀드를 써서 가능해요.</p>`;
+    html += res.rescue
+      .map((r) => `<h3 class="next">다음이 <span class="chip c${r.piece}">${r.piece}</span>일 때</h3><div class="exs">${r.examples.map(exampleHtml).join('')}</div>`)
+      .join('');
+    const fail = 'IJLOSTZ'.split('').filter((p) => !pre.includes(p) && !res.rescue.some((r) => r.piece === p));
+    if (fail.length) html += `<p class="sub">다음이 ${fail.join(', ')}이면 PC가 안 돼요.</p>`;
+  } else {
+    html += `<p class="sub">이 순서로 시작하면 다음에 무엇이 와도 PC가 안 돼요.</p>`;
+  }
+  if (html.includes('<small>홀드</small>'))
+    html += `<p class="sub">"홀드"가 붙은 피스는 지금 피스를 홀드에 넣거나 홀드와 바꿔서 놓는다는 뜻이에요.</p>`;
+  box.innerHTML = html;
+}
+
+function loadExamples() {
+  renderExamples(null);
+  if (prefs.stage !== 'basic1' || !prefs.prefix) return;
+  exWorker?.terminate();
+  exWorker = makeWorker();
+  const id = ++exId;
+  exWorker.onmessage = (ev: MessageEvent<ExamplesResponse>) => {
+    if (ev.data.id === id) renderExamples(ev.data);
+  };
+  const req: ExamplesRequest = { kind: 'examples', id, lines: BASIC_FIELD.toLines(4), prefix: prefixPieces(), pcLines: PC_LINES };
+  exWorker.postMessage(req);
+}
+
+function applyPrefix(raw: string) {
+  const ps = [...raw.toUpperCase()].filter(isPiece) as Piece[];
+  const err = $('pqerr');
+  if (new Set(ps).size !== ps.length) {
+    err.textContent = '한 가방에는 같은 피스가 두 번 나오지 않아요.';
+    return;
+  }
+  err.textContent = '';
+  prefs.prefix = ps.join('');
+  savePrefs();
+  start('basic1', true);
+}
 
 function snap(g: Game): Snap {
   return {
@@ -118,7 +189,7 @@ async function start(stage: Stage, newSeed = false) {
   game = null;
   renderAll();
   if (stage === 'basic1') {
-    game = new Game(BASIC_FIELD, makeBags(seed, 14), null, 1);
+    game = new Game(BASIC_FIELD, makeBags(seed, 14, prefixPieces()), null, 1);
   } else if (stage === 'empty') {
     game = new Game(Field.empty(0), makeBags(seed, 14), null, 1);
   } else {
@@ -136,6 +207,7 @@ async function start(stage: Stage, newSeed = false) {
     }
   }
   renderAll();
+  loadExamples();
   runCheck();
 }
 
@@ -235,9 +307,7 @@ function renderVerdict() {
   }
   if (showAnswer && lastCheck) {
     a.innerHTML = lastCheck.possible
-      ? `<div class="board sm">${lastCheck
-          .solvedLines!.map((r) => [...r].map((c) => `<i class="m m${c === '_' ? 'E' : c}"></i>`).join(''))
-          .join('')}</div><p class="seq"><b>순서</b> ${chips(lastCheck.steps!)}</p>`
+      ? `${boardHtml(lastCheck.solvedLines!)}<p class="seq"><b>순서</b> ${chips(lastCheck.steps!)}</p>`
       : '<p class="sub">지금 상태와 나올 피스로는 PC 방법이 없어요. 되돌리기로 한 수 전으로 가 보세요.</p>';
   } else if (showAnswer) a.innerHTML = '<p class="sub">계산 중…</p>';
   else a.innerHTML = '';
@@ -248,6 +318,9 @@ function renderAll() {
     (s) => `<button type="button" data-stage="${s.id}" class="${prefs.stage === s.id ? 'on' : ''}" aria-pressed="${prefs.stage === s.id}">${s.label}</button>`,
   ).join('');
   const st = STAGES.find((s) => s.id === prefs.stage)!;
+  $('pprefix').hidden = prefs.stage !== 'basic1';
+  const pq = $<HTMLInputElement>('pq');
+  if (document.activeElement !== pq) pq.value = prefs.prefix;
   $('pdesc').textContent = intro || st.desc;
   $<HTMLInputElement>('phint').checked = prefs.hint;
   if (game) {
@@ -316,6 +389,14 @@ export function initPractice() {
     else if (a === 'cw') act((g) => g.rotate(1));
     else if (a === 'ccw') act((g) => g.rotate(3));
     else if (a === 'hold') act((g) => g.doHold());
+  });
+  $('pqform').addEventListener('submit', (e) => {
+    e.preventDefault();
+    applyPrefix($<HTMLInputElement>('pq').value);
+  });
+  $('pqclear').addEventListener('click', () => {
+    $<HTMLInputElement>('pq').value = '';
+    applyPrefix('');
   });
   $('pretry').addEventListener('click', () => start(prefs.stage));
   $('pnew').addEventListener('click', () => start(prefs.stage, true));

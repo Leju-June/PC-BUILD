@@ -69,3 +69,28 @@ export interface CheckResponse {
   ms: number;
   error?: string;
 }
+
+/** 정해진 순서로 PC하는 예제를 모두 찾는다 */
+export interface ExamplesRequest {
+  kind: 'examples';
+  id: number;
+  lines: string[];
+  prefix: Piece[];
+  pcLines: number;
+}
+
+export interface Example {
+  steps: StepView[];
+  lines: string[];
+}
+
+export interface ExamplesResponse {
+  kind: 'examples';
+  id: number;
+  /** 넣은 순서만으로 되는 풀이 (판 모양이 다른 것만) */
+  exact: Example[];
+  /** 넣은 순서만으로 안 될 때, 다음에 이 피스가 오면 되는 풀이 */
+  rescue: { piece: Piece; examples: Example[] }[];
+  ms: number;
+  error?: string;
+}

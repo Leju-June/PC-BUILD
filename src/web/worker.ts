@@ -6,7 +6,17 @@ import { fieldToFumen } from '../core/fumen.js';
 import type { Solution } from '../search/solver.js';
 import { Field } from '../core/field.js';
 import { solvePC, renderSolution } from '../search/solver.js';
-import type { SearchRequest, SearchResponse, StepView, CheckRequest, CheckResponse } from './types.js';
+import { PIECES, Piece } from '../core/pieces.js';
+import type {
+  SearchRequest,
+  SearchResponse,
+  StepView,
+  CheckRequest,
+  CheckResponse,
+  ExamplesRequest,
+  ExamplesResponse,
+  Example,
+} from './types.js';
 
 const lib = buildLibrary(PATTERN_SOURCES);
 const steps = (s: Solution): StepView[] => s.steps.map((st) => ({ piece: st.placement.piece, hold: st.usedHold }));
@@ -31,7 +41,48 @@ function check(q: CheckRequest): CheckResponse {
   return res;
 }
 
-self.onmessage = (ev: MessageEvent<SearchRequest | CheckRequest>) => {
+/** 판 모양이 다른 풀이만, 홀드를 적게 쓰는 순으로 */
+function distinct(field: Field, queue: Piece[], pcLines: number, max = 8): Example[] {
+  const byBoard = new Map<string, Example & { holds: number }>();
+  for (const sol of solvePC(field, queue, null, pcLines, { maxSolutions: 200 })) {
+    const lines = renderSolution(field, sol).toLines(pcLines);
+    const key = lines.join('/');
+    const holds = sol.steps.filter((s) => s.usedHold).length;
+    const prev = byBoard.get(key);
+    if (!prev || holds < prev.holds) byBoard.set(key, { steps: steps(sol), lines, holds });
+  }
+  return [...byBoard.values()]
+    .sort((a, b) => a.holds - b.holds)
+    .slice(0, max)
+    .map(({ steps, lines }) => ({ steps, lines }));
+}
+
+function examples(q: ExamplesRequest): ExamplesResponse {
+  const t0 = performance.now();
+  const res: ExamplesResponse = { kind: 'examples', id: q.id, exact: [], rescue: [], ms: 0 };
+  try {
+    const field = q.lines.length ? Field.parse(q.lines) : Field.empty(0);
+    res.exact = distinct(field, q.prefix, q.pcLines);
+    const need = (q.pcLines * 10 - field.filledCount()) / 4;
+    if (!res.exact.length && q.prefix.length <= need && q.prefix.length < 7) {
+      for (const p of PIECES) {
+        if (q.prefix.includes(p)) continue;
+        const ex = distinct(field, [...q.prefix, p], q.pcLines, 3);
+        if (ex.length) res.rescue.push({ piece: p, examples: ex });
+      }
+    }
+  } catch (e) {
+    res.error = String((e as Error).message ?? e);
+  }
+  res.ms = Math.round(performance.now() - t0);
+  return res;
+}
+
+self.onmessage = (ev: MessageEvent<SearchRequest | CheckRequest | ExamplesRequest>) => {
+  if (ev.data.kind === 'examples') {
+    (self as unknown as Worker).postMessage(examples(ev.data));
+    return;
+  }
   if (ev.data.kind === 'check') {
     (self as unknown as Worker).postMessage(check(ev.data));
     return;

@@ -9,6 +9,12 @@ describe('연습 판', () => {
     for (let b = 0; b < 3; b++) expect(new Set(q.slice(b * 7, b * 7 + 7)).size).toBe(7);
     expect(makeBags(42, 1)).toEqual(makeBags(42, 1));
   });
+  it('첫 가방을 정한 순서로 시작', () => {
+    const q = makeBags(7, 2, ['T', 'L', 'J']);
+    expect(q.slice(0, 3)).toEqual(['T', 'L', 'J']);
+    expect(new Set(q.slice(0, 7)).size).toBe(7);
+    expect(() => makeBags(7, 1, ['T', 'T'])).toThrow();
+  });
   it('I 하나로 한 줄을 지우면 PC', () => {
     const g = new Game(Field.parse(['XXX____XXX']), ['I', 'T'], null, 1);
     const r = g.hardDrop();

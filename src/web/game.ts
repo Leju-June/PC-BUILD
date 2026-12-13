@@ -29,18 +29,22 @@ export function rng(seed: number) {
   };
 }
 
-/** 7-bag 순서를 bags개 만든다 */
-export function makeBags(seed: number, bags: number): Piece[] {
+/**
+ * 7-bag 순서를 bags개 만든다.
+ * prefix를 주면 첫 가방이 그 순서로 시작하고 나머지만 섞는다 (서로 다른 피스여야 한다).
+ */
+export function makeBags(seed: number, bags: number, prefix: Piece[] = []): Piece[] {
+  if (new Set(prefix).size !== prefix.length || prefix.length > 7) throw new Error('한 가방에는 같은 피스가 두 번 나오지 않아요');
   const r = rng(seed);
-  const out: Piece[] = [];
-  for (let b = 0; b < bags; b++) {
-    const bag = [...PIECES];
+  const shuffle = (bag: Piece[]) => {
     for (let i = bag.length - 1; i > 0; i--) {
       const j = Math.floor(r() * (i + 1));
       [bag[i], bag[j]] = [bag[j], bag[i]];
     }
-    out.push(...bag);
-  }
+    return bag;
+  };
+  const out: Piece[] = [...prefix, ...shuffle(PIECES.filter((p) => !prefix.includes(p)))];
+  for (let b = 1; b < bags; b++) out.push(...shuffle([...PIECES]));
   return out;
 }
 

@@ -122,6 +122,21 @@ label.chk input{width:20px;height:20px;accent-color:var(--acc)}
 .keys td{padding:6px 0;border-bottom:1px solid var(--line)}
 .keys td:first-child{color:var(--mute);width:45%}
 kbd{font:600 13px "Chakra Petch",monospace;background:#232a36;border:1px solid var(--line);border-radius:4px;padding:1px 6px}
+.prefix{margin:0 0 14px;max-width:460px}
+.prefix label{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;font-weight:600;font-size:15px;margin-bottom:6px}
+.prow{display:flex;gap:6px}
+#pq{flex:1;font:600 18px/1 "Chakra Petch",monospace;letter-spacing:.14em;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--E);color:var(--ink);text-transform:uppercase;min-height:44px}
+.prow button{padding:0 14px;font-weight:600}
+.prow button[type=submit]{background:var(--acc);color:#221d00;border-color:var(--acc)}
+#pqerr{margin:4px 0 0;color:var(--Z)}
+#pqerr:empty{display:none}
+#pex{margin-bottom:18px}
+#pex h2{font-size:17px;color:var(--ink);margin:0 0 4px}
+#pex .sub{margin:0 0 10px}
+h3.next{font-size:15px;margin:12px 0 8px;display:flex;align-items:center;gap:6px}
+.exs{display:flex;flex-wrap:wrap;gap:14px}
+.ex{gap:6px}
+.ex .board{--c:clamp(13px,1.7vw,18px)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -132,6 +147,11 @@ kbd{font:600 13px "Chakra Petch",monospace;background:#232a36;border:1px solid v
   <section aria-label="연습 판">
     <div id="pstages" class="stages"></div>
     <p id="pdesc"></p>
+    <form id="pqform" class="prefix" autocomplete="off"><div id="pprefix">
+      <label for="pq">다음 가방 시작 순서 <span class="hint">예: TLJ, IOL · 비우면 무작위</span></label>
+      <div class="prow"><input id="pq" maxlength="7" spellcheck="false" placeholder="TLJ"><button type="submit">적용</button><button type="button" id="pqclear">무작위</button></div>
+      <p id="pqerr" class="sub" aria-live="polite"></p>
+    </div></form>
     <div class="play">
       <div class="side"><h2>홀드</h2><div id="phold" class="slot"></div></div>
       <div class="center"><div id="pboard" class="pboard" role="img" aria-label="연습 판"></div><div id="ptoast" role="status"></div></div>
@@ -151,6 +171,7 @@ kbd{font:600 13px "Chakra Petch",monospace;background:#232a36;border:1px solid v
     <label class="chk"><input type="checkbox" id="phint"> 놓을 때마다 PC 가능 여부 표시</label>
     <div class="row"><button type="button" id="pshow">정답 보기</button><button type="button" id="pundo">되돌리기</button><button type="button" id="pretry">다시</button><button type="button" id="pnew">새 문제</button></div>
     <div id="panswer"></div>
+    <div id="pex"></div>
     <table class="keys"><tbody>
       <tr><td>이동</td><td><kbd>←</kbd> <kbd>→</kbd></td></tr>
       <tr><td>한 칸 / 끝까지 내리기</td><td><kbd>↓</kbd> / <kbd>Shift</kbd>+<kbd>↓</kbd></td></tr>
