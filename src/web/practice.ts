@@ -14,10 +14,12 @@ const VISIBLE = 8;
 
 /** 사진 속 기초 셋업 (첫 가방 7개) */
 export const BASIC_FIELD = Field.parse(['ZZ____ILLL', 'TZZ___ILOO', 'TTSS__IJOO', 'TSS___IJJJ']);
+/** 같은 셋업에서 I를 놓지 않고 홀드에 둔 판 */
+export const BASIC_FIELD_NO_I = Field.parse(['ZZ_____LLL', 'TZZ____LOO', 'TTSS___JOO', 'TSS____JJJ']);
 
 type Stage = 'basic1' | 'basic2' | 'empty';
 const STAGES: { id: Stage; label: string; desc: string }[] = [
-  { id: 'basic1', label: '1st PC 기초', desc: '사진 셋업이 쌓인 상태에서 다음 가방으로 1st PC를 마무리해요. 성공하면 2nd PC로 이어져요.' },
+  { id: 'basic1', label: '1st PC 기초', desc: '기초 셋업이 쌓인 상태에서 다음 가방으로 1st PC를 마무리해요. 성공하면 2nd PC로 이어져요.' },
   { id: 'basic2', label: '2nd PC 바로', desc: '기초 셋업의 1st PC를 끝낸 상태(남은 피스와 홀드 그대로)에서 2nd PC를 시작해요.' },
   { id: 'empty', label: '빈 판부터', desc: '첫 가방부터 직접 셋업을 쌓아 1st PC를 해요.' },
 ];
@@ -37,7 +39,10 @@ interface Snap {
 
 const KEY = 'pc-library:practice';
 /** hold: '' = 비움, '?' = 무작위, 아니면 그 피스 */
-let prefs = { stage: 'basic1' as Stage, hint: true, prefix: '', hold: '?' };
+let prefs = { stage: 'basic1' as Stage, hint: true, prefix: '', hold: '?', setup: 'i' as 'i' | 'noi' };
+/** 첫 셋업에서 I를 놓지 않았으면 I는 홀드에 있다 */
+const noI = () => prefs.setup === 'noi';
+const setupField = () => (noI() ? BASIC_FIELD_NO_I : BASIC_FIELD);
 try {
   Object.assign(prefs, JSON.parse(localStorage.getItem(KEY) ?? '{}'));
 } catch {}
@@ -64,6 +69,7 @@ const prefixPieces = () => [...prefs.prefix].filter(isPiece) as Piece[];
 
 /** 첫 모양을 만든 뒤 홀드에 든 피스 (다음 가방에서 먼저 꺼낸 피스) */
 function startHold(): Piece | null {
+  if (noI()) return 'I';
   if (prefs.hold === '') return null;
   if (isPiece(prefs.hold)) return prefs.hold;
   const pool = PIECES.filter((p) => !prefixPieces().includes(p));
@@ -100,13 +106,14 @@ function renderExamples(res: ExamplesResponse | null) {
     html += `<p class="sub">이 순서 그대로 PC가 되는 방법 ${res.exact.length}가지예요 (판 모양이 다른 것만, 홀드를 적게 쓰는 순).</p><div class="exs">${res.exact.map(exampleHtml).join('')}</div>`;
   } else if (res.rescue.length) {
     const have = prefixPieces().length + (curHold ? 1 : 0);
-    html += have < 3
+    const need = (PC_LINES * 10 - setupField().filledCount()) / 4;
+    html += have < need
       ? `<p class="sub">${pre}만으로는 피스가 모자라요. 다음 피스에 따라 이렇게 놓으면 돼요.</p>`
       : `<p class="sub">${pre}만으로는 PC가 안 돼요. 다음 피스가 아래처럼 오면 가능해요.</p>`;
     html += res.rescue
       .map((r) => `<h3 class="next">다음이 <span class="chip c${r.piece}">${r.piece}</span>일 때</h3><div class="exs">${r.examples.map(exampleHtml).join('')}</div>`)
       .join('');
-    const fail = PIECES.filter((p) => !prefs.prefix.includes(p) && p !== curHold && !res.rescue.some((r) => r.piece === p));
+    const fail = PIECES.filter((p) => !prefs.prefix.includes(p) && (noI() || p !== curHold) && !res.rescue.some((r) => r.piece === p));
     if (fail.length) html += `<p class="sub">다음이 ${fail.join(', ')}이면 PC가 안 돼요.</p>`;
   } else {
     html += `<p class="sub">이 순서로 시작하면 다음에 무엇이 와도 PC가 안 돼요.</p>`;
@@ -128,7 +135,7 @@ function loadExamples() {
   const req: ExamplesRequest = {
     kind: 'examples',
     id,
-    lines: BASIC_FIELD.toLines(4),
+    lines: setupField().toLines(4),
     prefix: prefixPieces(),
     hold: curHold,
     pcLines: PC_LINES,
@@ -143,7 +150,7 @@ function applyPrefix(raw: string) {
     err.textContent = '한 가방에는 같은 피스가 두 번 나오지 않아요.';
     return;
   }
-  if (isPiece(prefs.hold) && ps.includes(prefs.hold)) {
+  if (!noI() && isPiece(prefs.hold) && ps.includes(prefs.hold)) {
     err.textContent = `홀드의 ${prefs.hold}도 다음 가방에서 나온 피스라서 순서에 또 넣을 수 없어요.`;
     return;
   }
@@ -216,22 +223,24 @@ async function start(stage: Stage, newSeed = false) {
   curHold = null;
   if (stage === 'basic1') {
     curHold = startHold();
-    const q = makeBags(seed, 14, curHold ? [curHold, ...prefixPieces()] : prefixPieces());
-    game = new Game(BASIC_FIELD, curHold ? q.slice(1) : q, curHold, 1);
+    // I를 안 놓은 셋업이면 홀드의 I는 첫 가방 것이라 다음 가방은 7개가 그대로 나온다
+    const fromBag2 = curHold && !noI();
+    const q = makeBags(seed, 14, fromBag2 ? [curHold!, ...prefixPieces()] : prefixPieces());
+    game = new Game(setupField(), fromBag2 ? q.slice(1) : q, curHold, 1);
   } else if (stage === 'empty') {
     game = new Game(Field.empty(0), makeBags(seed, 14), null, 1);
   } else {
     // 기초 셋업에서 1st PC가 되는 가방이 나올 때까지 뽑는다
     $('pverdict').textContent = '1st PC를 끝낸 상태를 만드는 중…';
     for (let tries = 0; tries < 30; tries++) {
-      const h = prefs.hold === '' ? null : PIECES[Math.floor(rng(seed ^ 0x5bd1e995)() * 7)];
-      const all = makeBags(seed, 14, h ? [h] : []);
-      const queue = h ? all.slice(1) : all;
-      const res = await check(BASIC_FIELD, queue.slice(0, 4), h, PC_LINES);
+      const h = noI() ? 'I' : prefs.hold === '' ? null : PIECES[Math.floor(rng(seed ^ 0x5bd1e995)() * 7)];
+      const all = makeBags(seed, 14, h && !noI() ? [h] : []);
+      const queue = h && !noI() ? all.slice(1) : all;
+      const res = await check(setupField(), queue.slice(0, noI() ? 5 : 4), h, PC_LINES);
       if (res.possible && res.steps) {
         game = new Game(Field.empty(0), queue.slice(res.nextIndex), res.holdAfter, 2);
         intro =
-          (h ? `첫 모양 뒤 홀드 ${h}에서 ` : '') +
+          (noI() ? 'I를 홀드에 둔 셋업에서 ' : h ? `첫 모양 뒤 홀드 ${h}에서 ` : '') +
           `1st PC를 ${res.steps.map((s) => (s.hold ? '홀드 ' : '') + s.piece).join(' → ')} 로 끝냈다고 보고 시작해요.`;
         break;
       }
@@ -350,6 +359,16 @@ function renderAll() {
     (s) => `<button type="button" data-stage="${s.id}" class="${prefs.stage === s.id ? 'on' : ''}" aria-pressed="${prefs.stage === s.id}">${s.label}</button>`,
   ).join('');
   const st = STAGES.find((s) => s.id === prefs.stage)!;
+  $('psetupbox').hidden = prefs.stage === 'empty';
+  $('pqholdrow').hidden = noI();
+  $('psetup').innerHTML = (
+    [
+      ['i', 'I 세움'],
+      ['noi', 'I 안 놓음 (홀드 I)'],
+    ] as const
+  )
+    .map(([v, t]) => `<button type="button" data-setup="${v}" class="${prefs.setup === v ? 'on' : ''}" aria-pressed="${prefs.setup === v}">${t}</button>`)
+    .join('');
   $('pprefix').hidden = prefs.stage !== 'basic1';
   const hopts: [string, string][] = [['', '비움'], ['?', '무작위'], ...PIECES.map((p) => [p, p] as [string, string])];
   $('pqhold').innerHTML = hopts
@@ -432,6 +451,14 @@ export function initPractice() {
   $('pqform').addEventListener('submit', (e) => {
     e.preventDefault();
     applyPrefix($<HTMLInputElement>('pq').value);
+  });
+  $('psetup').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-setup]');
+    if (!b || b.dataset.setup === prefs.setup) return;
+    prefs.setup = b.dataset.setup as 'i' | 'noi';
+    savePrefs();
+    if (prefs.stage === 'basic1') applyPrefix($<HTMLInputElement>('pq').value);
+    else start(prefs.stage, true);
   });
   $('pqhold').addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-qh]');

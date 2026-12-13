@@ -1,0 +1,26 @@
+id: basic-center-i-hold
+name: 기초 셋업 (가운데 우물, I 홀드)
+pc_number: 1
+description: >
+  기초 셋업에서 I를 세우지 않고 홀드에 둔 형태. 첫 가방의 나머지 6개로 양옆을 쌓고
+  가운데 3~7열에 16칸을 남긴다. 다음 가방 4개와 홀드한 I로 마무리한다.
+build: |
+  XX_____XXX
+  XXX____XXX
+  XXXX___XXX
+  XXX____XXX
+example: |
+  ZZ_____LLL
+  TZZ____LOO
+  TTSS___JOO
+  TSS____JJJ
+keep_in_hold: I
+solve:
+  pattern: "*p4"
+  hold: I
+  lines: 4
+success_rate: { success: 711, total: 840 }   # 84.64%, 이 저장소 솔버로 계산
+next_pc: [2]
+sources:
+  - 사용자가 보내 준 연습 화면 사진의 셋업에서 I만 뺀 형태
+tags: [opener, practice, i-hold]
