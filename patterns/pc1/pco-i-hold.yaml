@@ -1,0 +1,28 @@
+id: pco-i-hold
+name: PCO (I 홀드)
+pc_number: 1
+description: >
+  첫 가방의 L·J·O로 왼쪽 3×4 직사각형, T·S·Z로 그 옆 사다리꼴을 쌓고 I는 홀드에 둔다.
+  두 번째 가방의 피스와 홀드한 I로 남은 4줄을 지운다.
+# 셋업 완성 모양 (위→아래, X = 채울 칸, _ = 빈칸). 어떤 피스로 채우든 PC 확률은 같다.
+build: |
+  XXXXX_____
+  XXXXXX____
+  XXXXXXX___
+  XXXXXX____
+# 대표적인 쌓기 예시
+example: |
+  JJJZZ_____
+  OOJTZZ____
+  OOLTTSS___
+  LLLTSS____
+keep_in_hold: I
+solve:
+  pattern: "*p4"   # 두 번째 가방 앞 4개
+  hold: I
+  lines: 4
+success_rate: { success: 711, total: 840 }   # 84.64%, 이 저장소 솔버로 재계산
+next_pc: [2]
+sources:
+  - https://www.harddrop.com/wiki/PCO
+tags: [opener, pco, i-hold]

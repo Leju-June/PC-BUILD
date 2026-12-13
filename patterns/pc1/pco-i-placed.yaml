@@ -1,0 +1,25 @@
+id: pco-i-placed
+name: PCO (I 세로로 놓기)
+pc_number: 1
+description: >
+  PCO 모양에 I를 오른쪽 끝 열에 세로로 미리 놓은 형태. 홀드를 비운 채 두 번째 가방을 받는다.
+  I를 홀드해 두는 쪽보다 성공률이 낮다.
+build: |
+  XXXXX____X
+  XXXXXX___X
+  XXXXXXX__X
+  XXXXXX___X
+example: |
+  JJJZZ____I
+  OOJTZZ___I
+  OOLTTSS__I
+  LLLTSS___I
+solve:
+  pattern: "*p4"
+  lines: 4
+success_rate: { success: 514, total: 840 }   # 61.19%, sfinder 문서 예시 값과 일치
+next_pc: [2]
+sources:
+  - https://www.harddrop.com/wiki/PCO
+  - https://hsterts.github.io/h-docs/sfinder/percent
+tags: [opener, pco]
