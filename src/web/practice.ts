@@ -1,9 +1,9 @@
 /**
  * 연습 모드: 사진 셋업(기초)에서 1st PC를 직접 놓아 보고, 이어서 2nd PC까지 연습한다.
  */
-import { Piece, SHAPES, isPiece } from '../core/pieces.js';
+import { PIECES, Piece, SHAPES, isPiece } from '../core/pieces.js';
 import { Field } from '../core/field.js';
-import { Game, makeBags, PC_LINES } from './game.js';
+import { Game, makeBags, rng, PC_LINES } from './game.js';
 import { makeWorker } from './workers.js';
 import type { CheckRequest, CheckResponse, StepView, ExamplesRequest, ExamplesResponse, Example } from './types.js';
 
@@ -36,7 +36,8 @@ interface Snap {
 }
 
 const KEY = 'pc-library:practice';
-let prefs = { stage: 'basic1' as Stage, hint: true, prefix: '' };
+/** hold: '' = 비움, '?' = 무작위, 아니면 그 피스 */
+let prefs = { stage: 'basic1' as Stage, hint: true, prefix: '', hold: '?' };
 try {
   Object.assign(prefs, JSON.parse(localStorage.getItem(KEY) ?? '{}'));
 } catch {}
@@ -61,6 +62,16 @@ let exId = 0;
 
 const prefixPieces = () => [...prefs.prefix].filter(isPiece) as Piece[];
 
+/** 첫 모양을 만든 뒤 홀드에 든 피스 (다음 가방에서 먼저 꺼낸 피스) */
+function startHold(): Piece | null {
+  if (prefs.hold === '') return null;
+  if (isPiece(prefs.hold)) return prefs.hold;
+  const pool = PIECES.filter((p) => !prefixPieces().includes(p));
+  return pool[Math.floor(rng(seed ^ 0x5bd1e995)() * pool.length)];
+}
+let curHold: Piece | null = null;
+const label = () => (curHold ? `홀드 ${curHold} + ` : '') + prefs.prefix;
+
 function boardHtml(lines: string[], cls = 'board sm') {
   return `<div class="${cls}">${lines.map((r) => [...r].map((c) => `<i class="m m${c === '_' ? 'E' : c}"></i>`).join('')).join('')}</div>`;
 }
@@ -71,8 +82,8 @@ function exampleHtml(e: Example) {
 
 function renderExamples(res: ExamplesResponse | null) {
   const box = $('pex');
-  const pre = prefs.prefix;
-  if (prefs.stage !== 'basic1' || !pre) {
+  const pre = label();
+  if (prefs.stage !== 'basic1' || !prefs.prefix) {
     box.innerHTML = '';
     return;
   }
@@ -88,11 +99,14 @@ function renderExamples(res: ExamplesResponse | null) {
   if (res.exact.length) {
     html += `<p class="sub">이 순서 그대로 PC가 되는 방법 ${res.exact.length}가지예요 (판 모양이 다른 것만, 홀드를 적게 쓰는 순).</p><div class="exs">${res.exact.map(exampleHtml).join('')}</div>`;
   } else if (res.rescue.length) {
-    html += `<p class="sub">${pre}만으로는 PC가 안 돼요. 다음 피스가 아래처럼 오면 홀드를 써서 가능해요.</p>`;
+    const have = prefixPieces().length + (curHold ? 1 : 0);
+    html += have < 3
+      ? `<p class="sub">${pre}만으로는 피스가 모자라요. 다음 피스에 따라 이렇게 놓으면 돼요.</p>`
+      : `<p class="sub">${pre}만으로는 PC가 안 돼요. 다음 피스가 아래처럼 오면 가능해요.</p>`;
     html += res.rescue
       .map((r) => `<h3 class="next">다음이 <span class="chip c${r.piece}">${r.piece}</span>일 때</h3><div class="exs">${r.examples.map(exampleHtml).join('')}</div>`)
       .join('');
-    const fail = 'IJLOSTZ'.split('').filter((p) => !pre.includes(p) && !res.rescue.some((r) => r.piece === p));
+    const fail = PIECES.filter((p) => !prefs.prefix.includes(p) && p !== curHold && !res.rescue.some((r) => r.piece === p));
     if (fail.length) html += `<p class="sub">다음이 ${fail.join(', ')}이면 PC가 안 돼요.</p>`;
   } else {
     html += `<p class="sub">이 순서로 시작하면 다음에 무엇이 와도 PC가 안 돼요.</p>`;
@@ -111,7 +125,14 @@ function loadExamples() {
   exWorker.onmessage = (ev: MessageEvent<ExamplesResponse>) => {
     if (ev.data.id === id) renderExamples(ev.data);
   };
-  const req: ExamplesRequest = { kind: 'examples', id, lines: BASIC_FIELD.toLines(4), prefix: prefixPieces(), pcLines: PC_LINES };
+  const req: ExamplesRequest = {
+    kind: 'examples',
+    id,
+    lines: BASIC_FIELD.toLines(4),
+    prefix: prefixPieces(),
+    hold: curHold,
+    pcLines: PC_LINES,
+  };
   exWorker.postMessage(req);
 }
 
@@ -120,6 +141,10 @@ function applyPrefix(raw: string) {
   const err = $('pqerr');
   if (new Set(ps).size !== ps.length) {
     err.textContent = '한 가방에는 같은 피스가 두 번 나오지 않아요.';
+    return;
+  }
+  if (isPiece(prefs.hold) && ps.includes(prefs.hold)) {
+    err.textContent = `홀드의 ${prefs.hold}도 다음 가방에서 나온 피스라서 순서에 또 넣을 수 없어요.`;
     return;
   }
   err.textContent = '';
@@ -188,19 +213,26 @@ async function start(stage: Stage, newSeed = false) {
   intro = '';
   game = null;
   renderAll();
+  curHold = null;
   if (stage === 'basic1') {
-    game = new Game(BASIC_FIELD, makeBags(seed, 14, prefixPieces()), null, 1);
+    curHold = startHold();
+    const q = makeBags(seed, 14, curHold ? [curHold, ...prefixPieces()] : prefixPieces());
+    game = new Game(BASIC_FIELD, curHold ? q.slice(1) : q, curHold, 1);
   } else if (stage === 'empty') {
     game = new Game(Field.empty(0), makeBags(seed, 14), null, 1);
   } else {
     // 기초 셋업에서 1st PC가 되는 가방이 나올 때까지 뽑는다
     $('pverdict').textContent = '1st PC를 끝낸 상태를 만드는 중…';
     for (let tries = 0; tries < 30; tries++) {
-      const queue = makeBags(seed, 14);
-      const res = await check(BASIC_FIELD, queue.slice(0, 4), null, PC_LINES);
+      const h = prefs.hold === '' ? null : PIECES[Math.floor(rng(seed ^ 0x5bd1e995)() * 7)];
+      const all = makeBags(seed, 14, h ? [h] : []);
+      const queue = h ? all.slice(1) : all;
+      const res = await check(BASIC_FIELD, queue.slice(0, 4), h, PC_LINES);
       if (res.possible && res.steps) {
         game = new Game(Field.empty(0), queue.slice(res.nextIndex), res.holdAfter, 2);
-        intro = `1st PC는 ${res.steps.map((s) => (s.hold ? '홀드 ' : '') + s.piece).join(' → ')} 로 끝냈다고 보고 시작해요.`;
+        intro =
+          (h ? `첫 모양 뒤 홀드 ${h}에서 ` : '') +
+          `1st PC를 ${res.steps.map((s) => (s.hold ? '홀드 ' : '') + s.piece).join(' → ')} 로 끝냈다고 보고 시작해요.`;
         break;
       }
       seed = (seed * 1103515245 + 12345) & 0x7fffffff;
@@ -319,6 +351,13 @@ function renderAll() {
   ).join('');
   const st = STAGES.find((s) => s.id === prefs.stage)!;
   $('pprefix').hidden = prefs.stage !== 'basic1';
+  const hopts: [string, string][] = [['', '비움'], ['?', '무작위'], ...PIECES.map((p) => [p, p] as [string, string])];
+  $('pqhold').innerHTML = hopts
+    .map(
+      ([v, t]) =>
+        `<button type="button" data-qh="${v}" class="hp${isPiece(v) ? ' c' + v : ''}${prefs.hold === v ? ' on' : ''}" aria-pressed="${prefs.hold === v}">${t}</button>`,
+    )
+    .join('');
   const pq = $<HTMLInputElement>('pq');
   if (document.activeElement !== pq) pq.value = prefs.prefix;
   $('pdesc').textContent = intro || st.desc;
@@ -393,6 +432,16 @@ export function initPractice() {
   $('pqform').addEventListener('submit', (e) => {
     e.preventDefault();
     applyPrefix($<HTMLInputElement>('pq').value);
+  });
+  $('pqhold').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-qh]');
+    if (!b) return;
+    const prev = prefs.hold;
+    prefs.hold = b.dataset.qh!;
+    const pq = $<HTMLInputElement>('pq');
+    // 홀드와 겹치는 피스는 순서에서 뺀다
+    if (isPiece(prefs.hold)) pq.value = [...pq.value.toUpperCase()].filter((c) => c !== prefs.hold).join('');
+    if (prev !== prefs.hold) applyPrefix(pq.value);
   });
   $('pqclear').addEventListener('click', () => {
     $<HTMLInputElement>('pq').value = '';

@@ -42,9 +42,9 @@ function check(q: CheckRequest): CheckResponse {
 }
 
 /** 판 모양이 다른 풀이만, 홀드를 적게 쓰는 순으로 */
-function distinct(field: Field, queue: Piece[], pcLines: number, max = 8): Example[] {
+function distinct(field: Field, queue: Piece[], hold: Piece | null, pcLines: number, max = 8): Example[] {
   const byBoard = new Map<string, Example & { holds: number }>();
-  for (const sol of solvePC(field, queue, null, pcLines, { maxSolutions: 200 })) {
+  for (const sol of solvePC(field, queue, hold, pcLines, { maxSolutions: 200 })) {
     const lines = renderSolution(field, sol).toLines(pcLines);
     const key = lines.join('/');
     const holds = sol.steps.filter((s) => s.usedHold).length;
@@ -62,12 +62,13 @@ function examples(q: ExamplesRequest): ExamplesResponse {
   const res: ExamplesResponse = { kind: 'examples', id: q.id, exact: [], rescue: [], ms: 0 };
   try {
     const field = q.lines.length ? Field.parse(q.lines) : Field.empty(0);
-    res.exact = distinct(field, q.prefix, q.pcLines);
+    res.exact = distinct(field, q.prefix, q.hold, q.pcLines);
     const need = (q.pcLines * 10 - field.filledCount()) / 4;
-    if (!res.exact.length && q.prefix.length <= need && q.prefix.length < 7) {
+    const have = q.prefix.length + (q.hold ? 1 : 0);
+    if (!res.exact.length && have <= need && have < 7) {
       for (const p of PIECES) {
-        if (q.prefix.includes(p)) continue;
-        const ex = distinct(field, [...q.prefix, p], q.pcLines, 3);
+        if (q.prefix.includes(p) || p === q.hold) continue;
+        const ex = distinct(field, [...q.prefix, p], q.hold, q.pcLines, 3);
         if (ex.length) res.rescue.push({ piece: p, examples: ex });
       }
     }

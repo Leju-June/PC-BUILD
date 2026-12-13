@@ -125,6 +125,10 @@ kbd{font:600 13px "Chakra Petch",monospace;background:#232a36;border:1px solid v
 .prefix{margin:0 0 14px;max-width:460px}
 .prefix label{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;font-weight:600;font-size:15px;margin-bottom:6px}
 .prow{display:flex;gap:6px}
+.qlabel{font-weight:600;font-size:15px;margin:0 0 6px}
+.qhold{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:12px}
+.qhold .hp{min-width:44px;padding:0 10px}
+.qhold .hp:not([class*=" c"]){font:600 14px "Noto Sans KR",sans-serif}
 #pq{flex:1;font:600 18px/1 "Chakra Petch",monospace;letter-spacing:.14em;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--E);color:var(--ink);text-transform:uppercase;min-height:44px}
 .prow button{padding:0 14px;font-weight:600}
 .prow button[type=submit]{background:var(--acc);color:#221d00;border-color:var(--acc)}
@@ -148,6 +152,8 @@ h3.next{font-size:15px;margin:12px 0 8px;display:flex;align-items:center;gap:6px
     <div id="pstages" class="stages"></div>
     <p id="pdesc"></p>
     <form id="pqform" class="prefix" autocomplete="off"><div id="pprefix">
+      <p class="qlabel">첫 모양을 만든 뒤 홀드</p>
+      <div id="pqhold" class="qhold"></div>
       <label for="pq">다음 가방 시작 순서 <span class="hint">예: TLJ, IOL · 비우면 무작위</span></label>
       <div class="prow"><input id="pq" maxlength="7" spellcheck="false" placeholder="TLJ"><button type="submit">적용</button><button type="button" id="pqclear">무작위</button></div>
       <p id="pqerr" class="sub" aria-live="polite"></p>

@@ -76,6 +76,8 @@ export interface ExamplesRequest {
   id: number;
   lines: string[];
   prefix: Piece[];
+  /** 시작할 때 홀드에 든 피스 */
+  hold: Piece | null;
   pcLines: number;
 }
 
