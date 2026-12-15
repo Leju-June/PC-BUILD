@@ -47,8 +47,29 @@ const O_OFFSETS: Cell[][] = [[[0, 0]], [[0, -1]], [[-1, -1]], [[-1, 0]]];
 
 /** from → to 회전 시 시도할 이동량 목록 (SRS 킥) */
 export function kicks(piece: Piece, from: Rotation, to: Rotation): Cell[] {
+  if ((from + 2) % 4 === to) return kicks180(piece, from);
   const table = piece === 'I' ? I_OFFSETS : piece === 'O' ? O_OFFSETS : JLSTZ_OFFSETS;
   return table[from].map((o, i) => [o[0] - table[to][i][0], o[1] - table[to][i][1]] as Cell);
+}
+
+/**
+ * 180도 회전 킥. 공식 SRS에는 180도 회전이 없어서, 널리 쓰이는 SRS+ 방식의 표를 쓴다.
+ * 순수 회전 뒤 오프셋 차이(I·O의 중심 보정)를 먼저 더하고 표의 이동량을 시도한다.
+ */
+const KICKS_180: Record<string, Cell[]> = {
+  '0>2': [[0, 0], [0, 1], [1, 1], [-1, 1], [1, 0], [-1, 0]],
+  '2>0': [[0, 0], [0, -1], [-1, -1], [1, -1], [-1, 0], [1, 0]],
+  '1>3': [[0, 0], [1, 0], [1, 2], [1, 1], [0, 2], [0, 1]],
+  '3>1': [[0, 0], [-1, 0], [-1, 2], [-1, 1], [0, 2], [0, 1]],
+};
+
+export function kicks180(piece: Piece, from: Rotation): Cell[] {
+  const to = ((from + 2) % 4) as Rotation;
+  const table = piece === 'I' ? I_OFFSETS : piece === 'O' ? O_OFFSETS : JLSTZ_OFFSETS;
+  const bx = table[from][0][0] - table[to][0][0];
+  const by = table[from][0][1] - table[to][0][1];
+  if (piece === 'O') return [[bx, by]];
+  return KICKS_180[`${from}>${to}`].map(([x, y]) => [x + bx, y + by] as Cell);
 }
 
 export function isPiece(c: string): c is Piece {

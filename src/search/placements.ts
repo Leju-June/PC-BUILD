@@ -30,8 +30,9 @@ function collides(rows: number[], piece: Piece, rot: Rotation, x: number, y: num
 /**
  * @param rows 줄 비트마스크 (rows[0]=맨 아랫줄)
  * @param limit 이 높이 이상에 걸치는 자리는 버린다 (PC 높이 제한)
+ * @param allow180 180도 회전도 쓸 수 있는지 (기본은 공식 SRS처럼 없음)
  */
-export function findPlacements(rows: number[], piece: Piece, limit: number): Placement[] {
+export function findPlacements(rows: number[], piece: Piece, limit: number, allow180 = false): Placement[] {
   const ceiling = limit + 4;
   const spawnY = limit + 1;
   const result = new Map<string, Placement>();
@@ -65,7 +66,7 @@ export function findPlacements(rows: number[], piece: Piece, limit: number): Pla
         if (!result.has(id)) result.set(id, { piece, rot: r, x, y, cells });
       }
     }
-    for (const dir of [1, 3] as const) {
+    for (const dir of allow180 ? ([1, 3, 2] as const) : ([1, 3] as const)) {
       const to = ((r + dir) % 4) as Rotation;
       for (const [kx, ky] of kicks(piece, r, to)) {
         if (!collides(rows, piece, to, x + kx, y + ky, ceiling)) {

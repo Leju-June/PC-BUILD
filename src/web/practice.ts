@@ -13,6 +13,7 @@ const ord = (n: number) => ORD[n - 1] ?? `${n}th`;
 
 import { BASIC_FIELD, BASIC_FIELD_NO_I } from './setups.js';
 import { mini, chips, boardHtml, playBoardHtml } from './ui.js';
+import { InputController, Action } from './input.js';
 
 type Stage = 'basic1' | 'basic2' | 'empty';
 const STAGES: { id: Stage; label: string; desc: string }[] = [
@@ -340,32 +341,42 @@ function renderAll() {
   renderVerdict();
 }
 
+const input = new InputController(
+  () => document.body.dataset.view === 'practice',
+  (a) => doAction(a),
+);
+
+function doAction(a: Action) {
+  switch (a) {
+    case 'left': return act((g) => g.left());
+    case 'right': return act((g) => g.right());
+    case 'sl': return act((g) => g.slide(-1));
+    case 'sr': return act((g) => g.slide(1));
+    case 'soft': return act((g) => g.softDrop());
+    case 'bottom': return act((g) => { while (g.softDrop()); });
+    case 'cw': return act((g) => g.rotate(1));
+    case 'ccw': return act((g) => g.rotate(3));
+    case '180': return act((g) => g.rotate(2));
+    case 'hold': return act((g) => g.doHold());
+    case 'drop': return act((g) => g.hardDrop(), true);
+  }
+}
+
 function onKey(e: KeyboardEvent) {
   if (document.body.dataset.view !== 'practice') return;
   const t = e.target as HTMLElement;
-  if (t.tagName === 'INPUT' && (t as HTMLInputElement).type === 'text') return;
-  const map: Record<string, () => void> = {
-    ArrowLeft: () => act((g) => g.left()),
-    ArrowRight: () => act((g) => g.right()),
-    ArrowDown: () =>
-      act((g) => {
-        if (e.shiftKey) while (g.softDrop());
-        else g.softDrop();
-      }),
-    ArrowUp: () => act((g) => g.rotate(1)),
-    KeyX: () => act((g) => g.rotate(1)),
-    KeyZ: () => act((g) => g.rotate(3)),
-    ControlLeft: () => act((g) => g.rotate(3)),
-    KeyC: () => act((g) => g.doHold()),
-    ShiftLeft: () => act((g) => g.doHold()),
-    Space: () => act((g) => g.hardDrop(), true),
-    KeyR: () => start(prefs.stage),
-    Backspace: () => doUndo(),
-  };
-  const f = map[e.code];
-  if (!f) return;
-  e.preventDefault();
-  f();
+  if (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'checkbox' && (t as HTMLInputElement).type !== 'range') return;
+  if (e.code === 'KeyR' && !e.repeat) {
+    e.preventDefault();
+    start(prefs.stage);
+    return;
+  }
+  if (e.code === 'Backspace') {
+    e.preventDefault();
+    doUndo();
+    return;
+  }
+  input.keydown(e);
 }
 
 function doUndo() {
@@ -379,6 +390,7 @@ function doUndo() {
 
 export function initPractice() {
   document.addEventListener('keydown', onKey);
+  document.addEventListener('keyup', (e) => input.keyup(e));
   $('pstages').addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-stage]');
     if (b) start(b.dataset.stage as Stage, true);
@@ -386,16 +398,9 @@ export function initPractice() {
   $('ppad').addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-a]');
     if (!b) return;
-    const a = b.dataset.a!;
-    if (a === 'drop') act((g) => g.hardDrop(), true);
-    else if (a === 'left') act((g) => g.left());
-    else if (a === 'right') act((g) => g.right());
-    else if (a === 'sl') act((g) => g.slide(-1));
-    else if (a === 'sr') act((g) => g.slide(1));
-    else if (a === 'soft') act((g) => g.softDrop());
-    else if (a === 'cw') act((g) => g.rotate(1));
-    else if (a === 'ccw') act((g) => g.rotate(3));
-    else if (a === 'hold') act((g) => g.doHold());
+    const a = b.dataset.a as Action;
+    doAction(a);
+    input.afterAction(a);
   });
   $('pqform').addEventListener('submit', (e) => {
     e.preventDefault();

@@ -106,7 +106,7 @@ body:not([data-view=search]) #vsearch,body:not([data-view=practice]) #vpractice,
 #pinfo{margin:12px 0;font-size:15px}
 .pad{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;max-width:460px}
 .pad button{font-weight:700;font-size:16px}
-.pad .drop{grid-column:span 2;background:var(--acc);color:#221d00;border-color:var(--acc)}
+.pad .drop{background:var(--acc);color:#221d00;border-color:var(--acc)}
 .verdict{font-weight:700;font-size:18px;margin:0 0 6px;min-height:1.5em}
 .verdict.yes{color:var(--S)}.verdict.no{color:var(--Z)}
 label.chk{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:14px;min-height:44px}
@@ -175,12 +175,31 @@ h2.h{font-size:20px;color:var(--ink);margin:0 0 4px}
 .how{margin-top:16px;color:var(--mute);font-size:14px}
 .how summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--ink);font-weight:600}
 .how li{margin:4px 0}
+.handling{margin:0 max(4vw,16px);max-width:1240px;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:0 14px}
+body[data-view=search] .handling{display:none}
+.handling summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:10px;font-weight:600;flex-wrap:wrap}
+#hsum{font:600 14px "Chakra Petch",monospace;color:var(--acc)}
+.hrows{display:grid;gap:8px;margin:6px 0 10px}
+.hrow{display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr) 92px;align-items:center;gap:12px}
+.hl{font:700 18px "Chakra Petch",sans-serif;display:flex;flex-direction:column}
+.hl small{font:400 12px "Noto Sans KR",sans-serif;color:var(--mute)}
+.hrow input{width:100%;accent-color:var(--acc);min-height:44px}
+.hv{font:700 20px "Chakra Petch",monospace;text-align:right}
+.hv small{font-size:12px;color:var(--mute);display:block}
+#hreset{padding:0 14px;margin-bottom:14px}
+@media(max-width:520px){.hrow{grid-template-columns:minmax(0,80px) minmax(0,1fr) 70px}.hl small{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 <header class="top"><div class="ttl"><h1>PC 연습</h1><p>퍼펙트 클리어를 직접 놓아 보고, 받은 순서로 셋업을 찾아요.</p></div>
 <nav class="tabs" aria-label="화면"><a href="#practice">연습</a><a href="#test">테스트</a><a href="#search">순서 검색</a></nav></header>
+<details id="handling" class="handling">
+  <summary>조작 감도 <span id="hsum"></span></summary>
+  <div id="hrows" class="hrows"></div>
+  <p class="sub">좌우 키를 누르고 있으면 DAS만큼 기다린 뒤 ARR 간격으로 일정하게 움직여요. 키보드 반복 속도와 상관없어요.</p>
+  <button type="button" id="hreset">기본값으로 (ARR 2F · DAS 10F · DCD 2F · SDF ∞)</button>
+</details>
 <main id="vpractice">
   <section aria-label="연습 판">
     <div id="pstages" class="stages"></div>
@@ -205,7 +224,7 @@ h2.h{font-size:20px;color:var(--ink);margin:0 0 4px}
       <button type="button" data-a="sl" aria-label="왼쪽 끝까지">⇤</button><button type="button" data-a="left" aria-label="왼쪽">←</button>
       <button type="button" data-a="soft" aria-label="한 칸 내리기">↓</button><button type="button" data-a="right" aria-label="오른쪽">→</button>
       <button type="button" data-a="sr" aria-label="오른쪽 끝까지">⇥</button>
-      <button type="button" data-a="ccw" aria-label="반시계 회전">⟲</button><button type="button" data-a="cw" aria-label="시계 회전">⟳</button>
+      <button type="button" data-a="ccw" aria-label="반시계 회전">⟲</button><button type="button" data-a="180" aria-label="180도 회전">180</button><button type="button" data-a="cw" aria-label="시계 회전">⟳</button>
       <button type="button" data-a="hold">홀드</button><button type="button" data-a="drop" class="drop">드롭</button>
     </div>
   </section>
@@ -217,9 +236,10 @@ h2.h{font-size:20px;color:var(--ink);margin:0 0 4px}
     <div id="pex"></div>
     <table class="keys"><tbody>
       <tr><td>이동</td><td><kbd>←</kbd> <kbd>→</kbd></td></tr>
-      <tr><td>한 칸 / 끝까지 내리기</td><td><kbd>↓</kbd> / <kbd>Shift</kbd>+<kbd>↓</kbd></td></tr>
+      <tr><td>소프트드롭</td><td><kbd>↓</kbd> (SDF 설정 속도)</td></tr>
       <tr><td>시계 회전</td><td><kbd>↑</kbd> <kbd>X</kbd></td></tr>
       <tr><td>반시계 회전</td><td><kbd>Z</kbd> <kbd>Ctrl</kbd></td></tr>
+      <tr><td>180도 회전</td><td><kbd>A</kbd></td></tr>
       <tr><td>홀드</td><td><kbd>C</kbd> <kbd>Shift</kbd></td></tr>
       <tr><td>하드드롭</td><td><kbd>Space</kbd></td></tr>
       <tr><td>되돌리기 / 다시</td><td><kbd>Backspace</kbd> / <kbd>R</kbd></td></tr>
@@ -245,7 +265,7 @@ h2.h{font-size:20px;color:var(--ink);margin:0 0 4px}
       <button type="button" data-a="sl" aria-label="왼쪽 끝까지">⇤</button><button type="button" data-a="left" aria-label="왼쪽">←</button>
       <button type="button" data-a="soft" aria-label="한 칸 내리기">↓</button><button type="button" data-a="right" aria-label="오른쪽">→</button>
       <button type="button" data-a="sr" aria-label="오른쪽 끝까지">⇥</button>
-      <button type="button" data-a="ccw" aria-label="반시계 회전">⟲</button><button type="button" data-a="cw" aria-label="시계 회전">⟳</button>
+      <button type="button" data-a="ccw" aria-label="반시계 회전">⟲</button><button type="button" data-a="180" aria-label="180도 회전">180</button><button type="button" data-a="cw" aria-label="시계 회전">⟳</button>
       <button type="button" data-a="hold">홀드</button><button type="button" data-a="drop" class="drop">드롭</button>
     </div>
     <div id="tres" class="card tres" aria-live="polite"></div>
@@ -265,6 +285,7 @@ h2.h{font-size:20px;color:var(--ink);margin:0 0 4px}
         <li>셋업이 완성되면 실제로 나올 피스와 홀드로 4줄 PC가 되는지 솔버가 바로 계산해요. 결과는 판이 끝날 때까지 보여 주지 않아요.</li>
         <li>"불가능"을 누르면 누른 순간의 판에서 다시 계산해서 맞았는지 판정해요.</li>
         <li>4줄을 넘기면 실패예요. 가능했던 판이면 "실패", 불가능했던 판이면 "놓침"으로 기록해요.</li>
+        <li>조작 감도(ARR, DAS, DCD, SDF)도 판마다 함께 저장해요.</li>
         <li>되돌리기와 힌트는 없어요. 한 판이 끝날 때마다 이 페이지의 저장소에 한 줄씩 저장되고, 내 기록은 나만 볼 수 있어요.</li>
       </ul>
     </details>

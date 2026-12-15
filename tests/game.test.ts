@@ -32,6 +32,25 @@ describe('연습 판', () => {
     expect(g.cur?.piece).toBe('T');
     expect(g.hold).toBe('Z');
   });
+  it('180도 회전 (두 번 하면 제자리, I와 O는 칸 위치 유지)', () => {
+    const g = new Game(Field.empty(0), ['T', 'I', 'O'], null, 1);
+    const before = g.cells(g.cur!).map(String).sort();
+    expect(g.rotate(2)).toBe(true);
+    expect(g.cur?.rot).toBe(2);
+    g.rotate(2);
+    expect(g.cells(g.cur!).map(String).sort()).toEqual(before);
+    g.hardDrop();
+    // I: 0 → 2는 같은 열, 한 줄 아래
+    const i0 = g.cells(g.cur!);
+    g.rotate(2);
+    const i2 = g.cells(g.cur!);
+    expect(i2.map((c) => c[0]).sort()).toEqual(i0.map((c) => c[0]).sort());
+    expect(i2[0][1]).toBe(i0[0][1] - 1);
+    g.hardDrop();
+    const o0 = g.cells(g.cur!).map(String).sort();
+    g.rotate(2);
+    expect(g.cells(g.cur!).map(String).sort()).toEqual(o0);
+  });
   it('이동과 벽', () => {
     const g = new Game(Field.empty(0), ['O'], null, 1);
     g.slide(-1);

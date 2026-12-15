@@ -5,6 +5,7 @@ import type { SearchRequest, SearchResponse, StepView, MatchView } from './types
 import { makeWorker } from './workers.js';
 import { initPractice } from './practice.js';
 import { initTest } from './test.js';
+import { initSettings } from './settings.js';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -202,5 +203,6 @@ function route() {
   }
 }
 window.addEventListener('hashchange', route);
+initSettings();
 route();
 initPractice();

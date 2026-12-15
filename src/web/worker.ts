@@ -26,7 +26,7 @@ function check(q: CheckRequest): CheckResponse {
   const res: CheckResponse = { kind: 'check', id: q.id, possible: false, steps: null, solvedLines: null, nextIndex: 0, holdAfter: null, ms: 0 };
   try {
     const field = q.lines.length ? Field.parse(q.lines) : Field.empty(0);
-    const sol = solvePC(field, q.queue, q.hold, q.pcLines)[0];
+    const sol = solvePC(field, q.queue, q.hold, q.pcLines, { allow180: true })[0];
     if (sol) {
       res.possible = true;
       res.steps = steps(sol);
@@ -44,7 +44,7 @@ function check(q: CheckRequest): CheckResponse {
 /** 판 모양이 다른 풀이만, 홀드를 적게 쓰는 순으로 */
 function distinct(field: Field, queue: Piece[], hold: Piece | null, pcLines: number, max = 8): Example[] {
   const byBoard = new Map<string, Example & { holds: number }>();
-  for (const sol of solvePC(field, queue, hold, pcLines, { maxSolutions: 200 })) {
+  for (const sol of solvePC(field, queue, hold, pcLines, { maxSolutions: 200, allow180: true })) {
     const lines = renderSolution(field, sol).toLines(pcLines);
     const key = lines.join('/');
     const holds = sol.steps.filter((s) => s.usedHold).length;

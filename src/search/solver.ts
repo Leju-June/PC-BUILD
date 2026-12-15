@@ -30,6 +30,8 @@ export interface SolveOptions {
   maxSolutions?: number;
   /** 셋업 쌓기에서 놓으면 안 되는 피스 (예: 홀드에 남겨둘 I) */
   exclude?: Piece[];
+  /** 180도 회전 허용 (기본 false, sfinder 기본값과 같게) */
+  allow180?: boolean;
 }
 
 interface Choice {
@@ -102,7 +104,7 @@ export function solvePC(
       const ck = c.piece + c.nextIndex + c.hold;
       if (tried.has(ck)) continue;
       tried.add(ck);
-      for (const p of findPlacements(rows, c.piece, rows.length)) {
+      for (const p of findPlacements(rows, c.piece, rows.length, opts.allow180)) {
         const placed = placeOnRows(rows, p);
         const remaining = placed.filter((m) => m !== FULL_ROW);
         if (holeCheckFails(remaining)) continue;
@@ -187,7 +189,7 @@ export function solveSetup(
     const before = solutions.length;
     for (const c of choices(queue, idx, h, useHold)) {
       if (opts.exclude?.includes(c.piece)) continue;
-      for (const p of findPlacements(rows, c.piece, height)) {
+      for (const p of findPlacements(rows, c.piece, height, opts.allow180)) {
         const ok = p.cells.every(([x, y]) => {
           if (!(targetRows[y] & (1 << x))) return false;
           const k = pieceAt(x, y);

@@ -10,6 +10,7 @@ import { makeWorker } from './workers.js';
 import { BUILD_TARGETS, matchTarget, fitsSomeTarget } from './setups.js';
 import { mini, chips, boardHtml, playBoardHtml } from './ui.js';
 import type { CheckRequest, CheckResponse } from './types.js';
+import { InputController, Action, getHandling } from './input.js';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -65,6 +66,8 @@ export interface TrialRecord {
   inputs: number;
   /** 셋업 완성 시점에 솔버가 찾은 해 (가능했을 때) */
   answer: string | null;
+  /** 이 판의 조작 감도 (프레임, sdf는 null이면 ∞) */
+  handling: { arr: number; das: number; dcd: number; sdf: number | null };
 }
 
 type Phase = 'idle' | 'countdown' | 'build' | 'solve' | 'judging' | 'done';
@@ -197,7 +200,8 @@ function begin() {
   answer = null;
   buildCheck = null;
   rec = { v: 1, seed, queue: queue.slice(0, 21).join(''), setup: 'other', build_ms: null, hold_at_build: null,
-    possible_at_build: null, possible_at_end: null, pc_ms: null, declare_ms: null, holds: 0, inputs: 0, answer: null };
+    possible_at_build: null, possible_at_end: null, pc_ms: null, declare_ms: null, holds: 0, inputs: 0, answer: null,
+    handling: (({ arr, das, dcd, sdf }) => ({ arr, das, dcd, sdf: sdf === Infinity ? null : sdf }))(getHandling()) };
   $('tsave').textContent = '';
   phase = 'countdown';
   let n = 3;
@@ -307,7 +311,6 @@ async function declareImpossible() {
 
 function act(kind: string) {
   if (!game || (phase !== 'build' && phase !== 'solve')) return;
-  rec.inputs = (rec.inputs ?? 0) + 1;
   switch (kind) {
     case 'left': game.left(); break;
     case 'right': game.right(); break;
@@ -317,6 +320,7 @@ function act(kind: string) {
     case 'bottom': while (game.softDrop()); break;
     case 'cw': game.rotate(1); break;
     case 'ccw': game.rotate(3); break;
+    case '180': game.rotate(2); break;
     case 'hold': if (game.doHold()) rec.holds = (rec.holds ?? 0) + 1; break;
     case 'drop': onLocked(game.hardDrop()); break;
   }
@@ -419,53 +423,51 @@ function renderStats() {
 
 const CSV_COLS: (keyof TrialRecord)[] = [
   'started_at', 'setup', 'outcome', 'correct', 'possible_at_build', 'possible_at_end', 'pc_ms', 'build_ms', 'declare_ms',
-  'total_ms', 'pieces', 'holds', 'inputs', 'hold_at_build', 'queue', 'seed', 'answer',
+  'total_ms', 'pieces', 'holds', 'inputs', 'hold_at_build', 'queue', 'seed', 'answer', 'handling',
 ];
 
 function csv(): string {
   const all = [...unsaved.filter((u) => !records.some((r) => r.id === u.id)), ...records];
   const cell = (v: unknown) => {
-    const s = v == null ? '' : String(v);
+    const s = v == null ? '' : typeof v === 'object' ? Object.entries(v).map(([k, x]) => `${k}=${x ?? 'inf'}`).join(' ') : String(v);
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return [CSV_COLS.join(','), ...all.map((r) => CSV_COLS.map((c) => cell(r[c])).join(','))].join('\n');
 }
 
+const input = new InputController(
+  () => document.body.dataset.view === 'test',
+  (a) => act(a),
+);
+
 function onKey(e: KeyboardEvent) {
   if (document.body.dataset.view !== 'test') return;
   const t = e.target as HTMLElement;
-  if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') return;
+  if (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && (t as HTMLInputElement).type === 'text')) return;
   if (e.code === 'Enter' && (phase === 'idle' || phase === 'done')) {
     e.preventDefault();
     begin();
     return;
   }
-  const map: Record<string, string> = {
-    ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'cw', KeyX: 'cw', KeyZ: 'ccw', ControlLeft: 'ccw',
-    KeyC: 'hold', ShiftLeft: 'hold', Space: 'drop',
-  };
-  if (e.code === 'ArrowDown') {
-    e.preventDefault();
-    act(e.shiftKey ? 'bottom' : 'soft');
-    return;
-  }
   if (e.code === 'KeyN') {
     e.preventDefault();
-    declareImpossible();
+    if (!e.repeat) declareImpossible();
     return;
   }
-  const a = map[e.code];
-  if (!a) return;
-  e.preventDefault();
-  if (e.repeat && (a === 'drop' || a === 'hold' || a === 'cw' || a === 'ccw')) return;
-  act(a);
+  const live = phase === 'build' || phase === 'solve';
+  if (input.keydown(e) && !e.repeat && live) rec.inputs = (rec.inputs ?? 0) + 1;
 }
+
 
 export function initTest() {
   document.addEventListener('keydown', onKey);
+  document.addEventListener('keyup', (e) => input.keyup(e));
   $('tpad').addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-a]');
-    if (b) act(b.dataset.a!);
+    if (!b) return;
+    if (phase === 'build' || phase === 'solve') rec.inputs = (rec.inputs ?? 0) + 1;
+    act(b.dataset.a!);
+    input.afterAction(b.dataset.a as Action);
   });
   $('tstart').addEventListener('click', begin);
   $('tno').addEventListener('click', declareImpossible);

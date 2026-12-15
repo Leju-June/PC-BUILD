@@ -124,7 +124,8 @@ export class Game {
     return moved;
   }
 
-  rotate(dir: 1 | 3): boolean {
+  /** 1 = 시계, 3 = 반시계, 2 = 180도 */
+  rotate(dir: 1 | 2 | 3): boolean {
     if (!this.cur || this.dead) return false;
     const to = ((this.cur.rot + dir) % 4) as Rotation;
     for (const [kx, ky] of kicks(this.cur.piece, this.cur.rot, to)) {
