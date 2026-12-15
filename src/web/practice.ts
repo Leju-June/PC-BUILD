@@ -10,12 +10,9 @@ import type { CheckRequest, CheckResponse, StepView, ExamplesRequest, ExamplesRe
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th'];
 const ord = (n: number) => ORD[n - 1] ?? `${n}th`;
-const VISIBLE = 8;
 
-/** 사진 속 기초 셋업 (첫 가방 7개) */
-export const BASIC_FIELD = Field.parse(['ZZ____ILLL', 'TZZ___ILOO', 'TTSS__IJOO', 'TSS___IJJJ']);
-/** 같은 셋업에서 I를 놓지 않고 홀드에 둔 판 */
-export const BASIC_FIELD_NO_I = Field.parse(['ZZ_____LLL', 'TZZ____LOO', 'TTSS___JOO', 'TSS____JJJ']);
+import { BASIC_FIELD, BASIC_FIELD_NO_I } from './setups.js';
+import { mini, chips, boardHtml, playBoardHtml } from './ui.js';
 
 type Stage = 'basic1' | 'basic2' | 'empty';
 const STAGES: { id: Stage; label: string; desc: string }[] = [
@@ -77,10 +74,6 @@ function startHold(): Piece | null {
 }
 let curHold: Piece | null = null;
 const label = () => (curHold ? `홀드 ${curHold} + ` : '') + prefs.prefix;
-
-function boardHtml(lines: string[], cls = 'board sm') {
-  return `<div class="${cls}">${lines.map((r) => [...r].map((c) => `<i class="m m${c === '_' ? 'E' : c}"></i>`).join('')).join('')}</div>`;
-}
 
 function exampleHtml(e: Example) {
   return `<figure class="ex">${boardHtml(e.lines)}<figcaption class="seq">${chips(e.steps)}</figcaption></figure>`;
@@ -278,52 +271,8 @@ function toast(msg: string, bad = false) {
   toastTimer = window.setTimeout(() => (t.className = ''), 2600);
 }
 
-function mini(p: Piece | null) {
-  if (!p) return '<div class="mini"></div>';
-  const cells = SHAPES[p][0];
-  const xs = cells.map((c) => c[0]);
-  const ys = cells.map((c) => c[1]);
-  const minX = Math.min(...xs);
-  const maxY = Math.max(...ys);
-  const w = Math.max(...xs) - minX + 1;
-  const h = maxY - Math.min(...ys) + 1;
-  const grid: string[] = [];
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const on = cells.some((c) => c[0] - minX === x && maxY - c[1] === y);
-      grid.push(`<i class="m ${on ? 'm' + p : 'mN'}"></i>`);
-    }
-  return `<div class="mini" style="grid-template-columns:repeat(${w},var(--s))">${grid.join('')}</div>`;
-}
-
 function renderBoard() {
-  const b = $('pboard');
-  if (!game) {
-    b.innerHTML = '';
-    return;
-  }
-  const cur = game.cur ? game.cells(game.cur) : [];
-  const g = game.ghost();
-  const ghost = g ? game.cells(g) : [];
-  const lim = game.linesLeft();
-  const out: string[] = [];
-  for (let y = VISIBLE - 1; y >= 0; y--)
-    for (let x = 0; x < 10; x++) {
-      const f = game.field.get(x, y);
-      let cls = f === '_' ? 'mE' : 'm' + f;
-      if (cur.some((c) => c[0] === x && c[1] === y)) cls = 'm' + game.cur!.piece + ' live';
-      else if (f === '_' && ghost.some((c) => c[0] === x && c[1] === y)) cls = 'mE ghost g' + game.cur!.piece;
-      if (y >= lim) cls += ' above';
-      if (y === lim - 1) cls += ' edge';
-      out.push(`<i class="m ${cls}"></i>`);
-    }
-  b.innerHTML = out.join('');
-}
-
-function chips(steps: StepView[]) {
-  return steps
-    .map((s) => `<span class="chip c${s.piece}">${s.hold ? '<small>홀드</small>' : ''}${s.piece}</span>`)
-    .join('<span class="ar">›</span>');
+  $('pboard').innerHTML = game ? playBoardHtml(game) : '';
 }
 
 function renderVerdict() {
@@ -392,7 +341,7 @@ function renderAll() {
 }
 
 function onKey(e: KeyboardEvent) {
-  if (location.hash === '#search') return;
+  if (document.body.dataset.view !== 'practice') return;
   const t = e.target as HTMLElement;
   if (t.tagName === 'INPUT' && (t as HTMLInputElement).type === 'text') return;
   const map: Record<string, () => void> = {

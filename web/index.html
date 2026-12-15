@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PC 연습</title>
-<meta name="claude:search" content="테트리스 퍼펙트 클리어(PC) 연습 도구. 기초 셋업이 쌓인 판에서 키보드나 버튼으로 피스를 직접 놓아 1st PC를 끝내고 2nd PC까지 이어서 연습하며, 놓을 때마다 PC 가능 여부와 정답을 보여 준다. 순서 검색 탭에서는 받은 블록 순서로 셋업과 마무리 순서를 찾는다. 어두운 게임 화면 같은 판과 색 블록으로 그려진다.">
+<meta name="claude:search" content="테트리스 퍼펙트 클리어(PC) 연습 도구. 연습 탭에서는 기초 셋업이 쌓인 판에서 피스를 직접 놓아 1st PC와 2nd PC를 연습하고, 테스트 탭에서는 빈 판부터 셋업을 쌓아 1st PC까지 걸린 시간과 PC 가능·불가능 판단을 기록해 통계로 본다. 순서 검색 탭에서는 받은 순서로 셋업과 마무리 순서를 찾는다. 어두운 게임 화면 같은 판과 색 블록으로 그려진다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Noto+Sans+KR:wght@400;600;700&display=swap">
 <style>
@@ -79,9 +79,9 @@ header.top{justify-content:space-between}
 nav.tabs{display:flex;gap:6px}
 nav.tabs a{color:var(--ink);text-decoration:none;padding:10px 16px;border-radius:999px;border:1px solid var(--line);font-weight:600;min-height:44px;display:inline-flex;align-items:center}
 nav.tabs a[aria-current=page]{background:var(--acc);color:#221d00;border-color:var(--acc)}
-body[data-view=practice] #vsearch,body[data-view=search] #vpractice{display:none}
-#vpractice{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:28px;padding:16px max(4vw,16px) 40px;max-width:1280px;align-items:start}
-@media(max-width:900px){#vpractice{grid-template-columns:minmax(0,1fr)}}
+body:not([data-view=search]) #vsearch,body:not([data-view=practice]) #vpractice,body:not([data-view=test]) #vtest{display:none}
+#vpractice,#vtest{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:28px;padding:16px max(4vw,16px) 40px;max-width:1280px;align-items:start}
+@media(max-width:900px){#vpractice,#vtest{grid-template-columns:minmax(0,1fr)}}
 .stages{display:flex;flex-wrap:wrap;gap:6px}
 .stages button{padding:0 14px;font-weight:600}
 .stages button.on{border-color:var(--acc);background:#2a2614}
@@ -144,12 +144,43 @@ h3.next{font-size:15px;margin:12px 0 8px;display:flex;align-items:center;gap:6px
 .exs{display:flex;flex-wrap:wrap;gap:14px}
 .ex{gap:6px}
 .ex .board{--c:clamp(13px,1.7vw,18px)}
+.thead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;max-width:460px;margin-bottom:8px}
+.tphase{margin:0;font-weight:600;color:var(--mute)}
+.timer{margin:0;font:700 clamp(28px,4vw,40px)/1 "Chakra Petch",monospace;color:var(--acc)}
+.timer small{font-size:16px;margin-left:3px}
+.overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(6,8,12,.78);border-radius:8px;padding:16px;text-align:center}
+.overlay[hidden]{display:none}
+.overlay p{margin:0 0 14px;max-width:30ch}
+.count{font:700 72px/1 "Chakra Petch",sans-serif;color:var(--acc)}
+.count.small{font-size:24px}
+.count[hidden],#tidle[hidden],#tjudge[hidden]{display:none}
+button.primary{background:var(--acc);color:#221d00;border-color:var(--acc);font-weight:700;padding:0 18px}
+.nobtn{background:var(--Z);color:#fff;border-color:var(--Z);font-weight:700;padding:0 18px}
+.nobtn:disabled{opacity:.35;cursor:not-allowed}
+.tres{max-width:460px;margin-top:14px}
+.tres[hidden]{display:none}
+.big{font:700 28px/1.1 "Chakra Petch","Noto Sans KR",sans-serif;margin:0}
+.big.yes,td.yes{color:var(--S)}.big.no,td.no{color:var(--Z)}
+.tfacts,.tfigs{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin:0}
+.tfacts dt,.tfigs dt{font-size:13px;color:var(--mute)}
+.tfacts dd,.tfigs dd{margin:0;font:700 20px/1.2 "Chakra Petch","Noto Sans KR",sans-serif}
+.tfigs{margin:10px 0 14px}
+.tfigs dd{font-size:24px}
+h2.h{font-size:20px;color:var(--ink);margin:0 0 4px}
+.trows{width:100%;border-collapse:collapse;font-size:14px}
+.trows th{text-align:left;color:var(--mute);font-weight:600;padding:6px 8px 6px 0;border-bottom:1px solid var(--line)}
+.trows td{padding:7px 8px 7px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+.tans{display:flex;flex-direction:column;gap:6px}
+.tans .board{align-self:flex-start}
+.how{margin-top:16px;color:var(--mute);font-size:14px}
+.how summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--ink);font-weight:600}
+.how li{margin:4px 0}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 <header class="top"><div class="ttl"><h1>PC 연습</h1><p>퍼펙트 클리어를 직접 놓아 보고, 받은 순서로 셋업을 찾아요.</p></div>
-<nav class="tabs" aria-label="화면"><a href="#practice">연습</a><a href="#search">순서 검색</a></nav></header>
+<nav class="tabs" aria-label="화면"><a href="#practice">연습</a><a href="#test">테스트</a><a href="#search">순서 검색</a></nav></header>
 <main id="vpractice">
   <section aria-label="연습 판">
     <div id="pstages" class="stages"></div>
@@ -193,6 +224,50 @@ h3.next{font-size:15px;margin:12px 0 8px;display:flex;align-items:center;gap:6px
       <tr><td>하드드롭</td><td><kbd>Space</kbd></td></tr>
       <tr><td>되돌리기 / 다시</td><td><kbd>Backspace</kbd> / <kbd>R</kbd></td></tr>
     </tbody></table>
+  </section>
+</main>
+<main id="vtest">
+  <section aria-label="테스트 판">
+    <div class="thead"><p id="tphase" class="tphase"></p><p class="timer"><span id="ttimer">0.00</span><small>초</small></p></div>
+    <div class="play">
+      <div class="side"><h2>홀드</h2><div id="thold" class="slot"></div></div>
+      <div class="center"><div id="tboard" class="pboard" role="img" aria-label="테스트 판"></div>
+        <div id="tover" class="overlay">
+          <div id="tidle"><p>빈 판에서 기초 셋업을 쌓고 1st PC까지 해요. 셋업을 다 쌓은 뒤 PC가 안 되는 판이라고 판단되면 "불가능"을 누르세요.</p><button type="button" id="tstart" class="primary">시작 (Enter)</button></div>
+          <p id="tcount" class="count" aria-live="assertive"></p>
+          <p id="tjudge" class="count small">판정 중…</p>
+        </div>
+      </div>
+      <div class="side"><h2>다음</h2><div id="tnext" class="nexts"></div></div>
+    </div>
+    <div class="row"><button type="button" id="tno" class="nobtn">불가능 (N)</button></div>
+    <div id="tpad" class="pad">
+      <button type="button" data-a="sl" aria-label="왼쪽 끝까지">⇤</button><button type="button" data-a="left" aria-label="왼쪽">←</button>
+      <button type="button" data-a="soft" aria-label="한 칸 내리기">↓</button><button type="button" data-a="right" aria-label="오른쪽">→</button>
+      <button type="button" data-a="sr" aria-label="오른쪽 끝까지">⇥</button>
+      <button type="button" data-a="ccw" aria-label="반시계 회전">⟲</button><button type="button" data-a="cw" aria-label="시계 회전">⟳</button>
+      <button type="button" data-a="hold">홀드</button><button type="button" data-a="drop" class="drop">드롭</button>
+    </div>
+    <div id="tres" class="card tres" aria-live="polite"></div>
+    <p id="tsave" class="sub" aria-live="polite"></p>
+  </section>
+  <section aria-label="기록">
+    <h2 class="h">내 기록</h2>
+    <p id="tdbnote" class="sub">기록을 불러오는 중…</p>
+    <dl id="tfigs" class="tfigs"></dl>
+    <div class="row"><button type="button" id="tcsv" hidden>CSV 내려받기</button><button type="button" id="tcopy">CSV 복사</button><button type="button" id="tretry" hidden>다시 저장</button></div>
+    <div class="scroll"><table class="trows"><thead><tr><th>시각</th><th>셋업</th><th>결과</th><th>셋업 완성</th><th>1st PC</th></tr></thead><tbody id="trows"></tbody></table></div>
+    <p id="tempty" class="sub">아직 기록이 없어요. 시작을 눌러 첫 판을 해 보세요.</p>
+    <details class="how"><summary>어떻게 재고 판정하나요</summary>
+      <ul>
+        <li>시간은 카운트다운이 끝난 순간부터 재요. 1st PC 시간은 시작부터 PC가 되는 순간까지예요.</li>
+        <li>셋업 완성은 기초 셋업 모양(I 세움, I 홀드, 각각 좌우 반전)이 된 순간이에요.</li>
+        <li>셋업이 완성되면 실제로 나올 피스와 홀드로 4줄 PC가 되는지 솔버가 바로 계산해요. 결과는 판이 끝날 때까지 보여 주지 않아요.</li>
+        <li>"불가능"을 누르면 누른 순간의 판에서 다시 계산해서 맞았는지 판정해요.</li>
+        <li>4줄을 넘기면 실패예요. 가능했던 판이면 "실패", 불가능했던 판이면 "놓침"으로 기록해요.</li>
+        <li>되돌리기와 힌트는 없어요. 한 판이 끝날 때마다 이 페이지의 저장소에 한 줄씩 저장되고, 내 기록은 나만 볼 수 있어요.</li>
+      </ul>
+    </details>
   </section>
 </main>
 <main id="vsearch">

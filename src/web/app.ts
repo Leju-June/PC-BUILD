@@ -4,6 +4,7 @@ import { fumenUrl } from '../core/fumen.js';
 import type { SearchRequest, SearchResponse, StepView, MatchView } from './types.js';
 import { makeWorker } from './workers.js';
 import { initPractice } from './practice.js';
+import { initTest } from './test.js';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -185,11 +186,16 @@ function initSearch() {
 }
 
 let searchReady = false;
+let testReady = false;
 function route() {
-  const view = location.hash === '#search' ? 'search' : 'practice';
+  const view = location.hash === '#search' ? 'search' : location.hash === '#test' ? 'test' : 'practice';
   document.body.dataset.view = view;
   for (const a of document.querySelectorAll<HTMLAnchorElement>('nav.tabs a'))
     a.setAttribute('aria-current', a.getAttribute('href') === '#' + view ? 'page' : 'false');
+  if (view === 'test' && !testReady) {
+    testReady = true;
+    initTest();
+  }
   if (view === 'search' && !searchReady) {
     searchReady = true;
     initSearch();
