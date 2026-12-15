@@ -11,6 +11,7 @@ import { BUILD_TARGETS, matchTarget, fitsSomeTarget } from './setups.js';
 import { mini, chips, boardHtml, playBoardHtml } from './ui.js';
 import type { CheckRequest, CheckResponse } from './types.js';
 import { InputController, Action, getHandling } from './input.js';
+import { impossibleVerdict, rejudge } from './judge.js';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -34,7 +35,8 @@ export const OUTCOME_LABEL: Record<Outcome, string> = {
 
 /** DB에 저장하는 한 판의 기록 */
 export interface TrialRecord {
-  v: 1;
+  /** 2부터 "불가능"을 셋업 완성 순간 기준으로 판정해요. 1은 누른 순간 기준이었어요. */
+  v: 1 | 2;
   /** 시작 시각 (기기 시간대 포함 ISO) */
   started_at: string;
   started_ms: number;
@@ -68,6 +70,8 @@ export interface TrialRecord {
   answer: string | null;
   /** 이 판의 조작 감도 (프레임, sdf는 null이면 ∞) */
   handling: { arr: number; das: number; dcd: number; sdf: number | null };
+  /** 판정 기준을 바꾸면서 다시 판정한 예전 기록의 원래 결과 */
+  rejudged_from?: Outcome;
 }
 
 type Phase = 'idle' | 'countdown' | 'build' | 'solve' | 'judging' | 'done';
@@ -125,7 +129,7 @@ async function initDb() {
         (snap: any) => {
           clearTimeout(timer);
           dbState = 'ready';
-          records = snap.docs.map((d: any) => ({ ...(d.data() as TrialRecord), id: d.id }));
+          records = snap.docs.map((d: any) => ({ ...rejudge(d.data() as TrialRecord), id: d.id }));
           renderStats();
         },
         () => {
@@ -199,7 +203,7 @@ function begin() {
   game = new Game(Field.empty(0), queue, null, 1);
   answer = null;
   buildCheck = null;
-  rec = { v: 1, seed, queue: queue.slice(0, 21).join(''), setup: 'other', build_ms: null, hold_at_build: null,
+  rec = { v: 2, seed, queue: queue.slice(0, 21).join(''), setup: 'other', build_ms: null, hold_at_build: null,
     possible_at_build: null, possible_at_end: null, pc_ms: null, declare_ms: null, holds: 0, inputs: 0, answer: null,
     handling: (({ arr, das, dcd, sdf }) => ({ arr, das, dcd, sdf: sdf === Infinity ? null : sdf }))(getHandling()) };
   $('tsave').textContent = '';
@@ -302,11 +306,15 @@ async function declareImpossible() {
   phase = 'judging';
   cancelAnimationFrame(raf);
   render();
-  const res = await checkNow(game);
-  await buildCheck;
+  // 판정은 셋업을 완성한 순간의 판 기준이에요. 그때 PC가 가능했다면 이후에 막혔어도 오판이에요.
+  // 누른 순간의 판도 계산해서 possible_at_end로 남겨 두면, 셋업 뒤에 놓친 판을 따로 분석할 수 있어요.
+  const [res] = await Promise.all([checkNow(game), buildCheck]);
   if (token !== seed) return;
-  if (res.possible) answer = res;
-  finish(res.possible ? 'impossible_wrong' : 'impossible_correct', { declare_ms: at, possible_at_end: res.possible }, at);
+  if (rec.possible_at_build == null) {
+    rec.possible_at_build = res.possible;
+    if (res.possible) answer = res;
+  }
+  finish(impossibleVerdict(rec.possible_at_build, res.possible), { declare_ms: at, possible_at_end: res.possible }, at);
 }
 
 function act(kind: string) {
@@ -359,11 +367,17 @@ function fmt(ms: number | null | undefined) {
 function renderResult() {
   const r = rec as TrialRecord;
   const name = BUILD_TARGETS.find((t) => t.id === r.setup)?.name ?? '다른 모양';
-  const truth =
-    r.possible_at_build === null ? '셋업을 완성하지 않아 판정하지 않았어요' : r.possible_at_build ? '이 판은 PC가 가능했어요' : '이 판은 PC가 불가능했어요';
+  let truth =
+    r.possible_at_build === null
+      ? '셋업을 완성하지 않아 판정하지 않았어요'
+      : r.possible_at_build
+        ? '셋업을 완성한 순간 이 판은 PC가 가능했어요'
+        : '셋업을 완성한 순간 이 판은 PC가 불가능했어요';
+  if (r.possible_at_build && r.possible_at_end === false && r.outcome !== 'pc')
+    truth += '. 그 뒤에 놓은 피스 때문에 끝날 때는 막혀 있었어요';
   let ans = '';
   if (answer?.possible && answer.solvedLines && answer.steps)
-    ans = `<div class="tans"><p class="sub">솔버가 찾은 마무리</p>${boardHtml(answer.solvedLines)}<p class="seq">${chips(answer.steps)}</p></div>`;
+    ans = `<div class="tans"><p class="sub">셋업을 완성한 판에서 솔버가 찾은 마무리</p>${boardHtml(answer.solvedLines)}<p class="seq">${chips(answer.steps)}</p></div>`;
   $('tres').innerHTML = `
     <p class="big ${r.correct ? 'yes' : 'no'}">${OUTCOME_LABEL[r.outcome]}</p>
     <dl class="tfacts">
